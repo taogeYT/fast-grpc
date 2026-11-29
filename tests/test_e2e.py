@@ -1,4 +1,5 @@
 import asyncio
+import importlib.util
 import logging
 import shutil
 import subprocess
@@ -30,7 +31,100 @@ from fast_grpc import (
     ServiceContext,
     Timestamp,
 )
+from fast_grpc.proto import proto_to_python_client
 from fast_grpc.utils import import_proto_file, protoc_compile
+
+
+def _generate_mtls_certs(cert_dir: Path) -> tuple[Path, Path, Path, Path, Path]:
+    if shutil.which("openssl") is None:
+        pytest.skip("openssl binary not available")
+
+    cert_dir.mkdir(parents=True, exist_ok=True)
+    ca_key = cert_dir / "ca.key"
+    ca_crt = cert_dir / "ca.crt"
+    srv_key = cert_dir / "server.key"
+    srv_csr = cert_dir / "server.csr"
+    srv_crt = cert_dir / "server.crt"
+    srv_ext = cert_dir / "server.ext"
+    cli_key = cert_dir / "client.key"
+    cli_csr = cert_dir / "client.csr"
+    cli_crt = cert_dir / "client.crt"
+
+    srv_ext.write_text("subjectAltName=DNS:localhost,IP:127.0.0.1\n")
+
+    def run_ssl(*args: str) -> None:
+        subprocess.run(["openssl", *args], check=True, capture_output=True)
+
+    run_ssl("genrsa", "-out", str(ca_key), "2048")
+    run_ssl(
+        "req",
+        "-x509",
+        "-new",
+        "-nodes",
+        "-key",
+        str(ca_key),
+        "-days",
+        "1",
+        "-subj",
+        "/CN=TestCA",
+        "-out",
+        str(ca_crt),
+    )
+    run_ssl("genrsa", "-out", str(srv_key), "2048")
+    run_ssl(
+        "req",
+        "-new",
+        "-key",
+        str(srv_key),
+        "-subj",
+        "/CN=localhost",
+        "-out",
+        str(srv_csr),
+    )
+    run_ssl(
+        "x509",
+        "-req",
+        "-in",
+        str(srv_csr),
+        "-CA",
+        str(ca_crt),
+        "-CAkey",
+        str(ca_key),
+        "-CAcreateserial",
+        "-out",
+        str(srv_crt),
+        "-days",
+        "1",
+        "-extfile",
+        str(srv_ext),
+    )
+    run_ssl("genrsa", "-out", str(cli_key), "2048")
+    run_ssl(
+        "req",
+        "-new",
+        "-key",
+        str(cli_key),
+        "-subj",
+        "/CN=test-client",
+        "-out",
+        str(cli_csr),
+    )
+    run_ssl(
+        "x509",
+        "-req",
+        "-in",
+        str(cli_csr),
+        "-CA",
+        str(ca_crt),
+        "-CAkey",
+        str(ca_key),
+        "-CAcreateserial",
+        "-out",
+        str(cli_crt),
+        "-days",
+        "1",
+    )
+    return ca_crt, srv_crt, srv_key, cli_crt, cli_key
 
 
 class EchoReq(BaseModel):
@@ -374,93 +468,7 @@ async def test_e2e_port_collision_raises_runtime_error(e2e_proto: str):
 
 
 async def test_e2e_tls_and_mtls_handshake(e2e_proto: str, tmp_path: Path):
-    if shutil.which("openssl") is None:
-        pytest.skip("openssl binary not available")
-
-    ca_key = tmp_path / "ca.key"
-    ca_crt = tmp_path / "ca.crt"
-    srv_key = tmp_path / "server.key"
-    srv_csr = tmp_path / "server.csr"
-    srv_crt = tmp_path / "server.crt"
-    srv_ext = tmp_path / "server.ext"
-    cli_key = tmp_path / "client.key"
-    cli_csr = tmp_path / "client.csr"
-    cli_crt = tmp_path / "client.crt"
-
-    srv_ext.write_text("subjectAltName=DNS:localhost,IP:127.0.0.1\n")
-
-    def run_ssl(*args: str) -> None:
-        subprocess.run(["openssl", *args], check=True, capture_output=True)
-
-    run_ssl("genrsa", "-out", str(ca_key), "2048")
-    run_ssl(
-        "req",
-        "-x509",
-        "-new",
-        "-nodes",
-        "-key",
-        str(ca_key),
-        "-days",
-        "1",
-        "-subj",
-        "/CN=TestCA",
-        "-out",
-        str(ca_crt),
-    )
-    run_ssl("genrsa", "-out", str(srv_key), "2048")
-    run_ssl(
-        "req",
-        "-new",
-        "-key",
-        str(srv_key),
-        "-subj",
-        "/CN=localhost",
-        "-out",
-        str(srv_csr),
-    )
-    run_ssl(
-        "x509",
-        "-req",
-        "-in",
-        str(srv_csr),
-        "-CA",
-        str(ca_crt),
-        "-CAkey",
-        str(ca_key),
-        "-CAcreateserial",
-        "-out",
-        str(srv_crt),
-        "-days",
-        "1",
-        "-extfile",
-        str(srv_ext),
-    )
-    run_ssl("genrsa", "-out", str(cli_key), "2048")
-    run_ssl(
-        "req",
-        "-new",
-        "-key",
-        str(cli_key),
-        "-subj",
-        "/CN=test-client",
-        "-out",
-        str(cli_csr),
-    )
-    run_ssl(
-        "x509",
-        "-req",
-        "-in",
-        str(cli_csr),
-        "-CA",
-        str(ca_crt),
-        "-CAkey",
-        str(ca_key),
-        "-CAcreateserial",
-        "-out",
-        str(cli_crt),
-        "-days",
-        "1",
-    )
+    ca_crt, srv_crt, srv_key, cli_crt, cli_key = _generate_mtls_certs(tmp_path)
 
     app = FastGRPC(name="TlsSvc", proto=e2e_proto)
 
@@ -1239,3 +1247,367 @@ async def test_e2e_native_server_interceptor_and_access_log_redaction(
     assert "***REDACTED***" in caplog.text
     assert "hi" in caplog.text
     assert "supersecret123" not in caplog.text
+
+
+async def test_e2e_generated_async_client_all_modes_and_rich_types(tmp_path: Path):
+    class ErrCode(IntEnum):
+        ERR_CODE_OK = 0
+        ERR_CODE_NOT_FOUND = 404
+
+    class TreeNode(BaseModel):
+        label: Annotated[str, ProtoField(1)]
+        children: Annotated[list["TreeNode"], ProtoField(2)] = []
+
+    class TextPart(BaseModel):
+        text: Annotated[str, ProtoField(1)]
+
+    class CountPart(BaseModel):
+        count: Annotated[int, ProtoField(1)]
+
+    class RichReq(BaseModel):
+        code: Annotated[ErrCode, ProtoField(1)] = ErrCode.ERR_CODE_OK
+        created_at: Annotated[Timestamp, ProtoField(2)]
+        raw: Annotated[bytes, ProtoField(3)] = b""
+        opt_note: Annotated[str | None, ProtoField(4)] = None
+        opt_zero: Annotated[int, ProtoField(5)] = 0
+        opt_child: Annotated[TreeNode | None, ProtoField(6)] = None
+        choice: Annotated[TextPart, ProtoField(7)] | Annotated[CountPart, ProtoField(8)]
+        tags: Annotated[list[str], ProtoField(9)] = []
+        attrs: Annotated[dict[str, int], ProtoField(10)] = {}
+        tree: Annotated[TreeNode | None, ProtoField(11)] = None
+
+    app = FastGRPC(
+        name="RichSvc",
+        proto="rich_svc.proto",
+        strict_field_numbers=True,
+        access_log=False,
+    )
+
+    @app.middleware()
+    async def auth_mw(call_next, request, context: ServiceContext):
+        if context.metadata.get("authorization") != "Bearer tok":
+            raise GRPCError(grpc.StatusCode.UNAUTHENTICATED, "missing token")
+        return await call_next(request, context)
+
+    @app.unary_unary()
+    async def echo_rich(req: RichReq) -> RichReq:
+        return req
+
+    @app.unary_stream()
+    async def stream_rich(req: RichReq) -> AsyncIterator[RichReq]:
+        for i in range(2):
+            yield RichReq(
+                code=req.code,
+                created_at=req.created_at,
+                raw=req.raw,
+                opt_note=req.opt_note,
+                opt_zero=i,
+                choice=req.choice,
+                tags=[*req.tags, f"s{i}"],
+                attrs=req.attrs,
+                tree=req.tree,
+            )
+
+    @app.stream_unary()
+    async def collect_rich(reqs: AsyncIterator[RichReq]) -> RichReq:
+        last: RichReq | None = None
+        collected_tags: list[str] = []
+        async for item in reqs:
+            last = item
+            collected_tags.extend(item.tags)
+        assert last is not None
+        return RichReq(
+            code=last.code,
+            created_at=last.created_at,
+            raw=last.raw,
+            opt_note=last.opt_note,
+            opt_zero=last.opt_zero,
+            choice=last.choice,
+            tags=collected_tags,
+            attrs=last.attrs,
+            tree=last.tree,
+        )
+
+    @app.stream_stream()
+    async def chat_rich(reqs: AsyncIterator[RichReq]) -> AsyncIterator[RichReq]:
+        async for item in reqs:
+            yield item
+
+    @app.unary_unary()
+    async def slow_op(req: RichReq) -> RichReq:
+        await asyncio.sleep(2.0)
+        return req
+
+    client_dir = tmp_path / "isolated_sdk"
+    with patch("subprocess.run", side_effect=AssertionError("protoc must not be called")):
+        written = app.export_client(client_dir, is_async=True)
+
+    assert len(written) == 1
+    assert [p.name for p in client_dir.iterdir()] == ["rich_svc_client.py"]
+
+    spec = importlib.util.spec_from_file_location("isolated_rich_client", written[0])
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    ts = datetime(2026, 11, 30, 1, 2, 3)
+
+    def _build_req(*, text: str = "hello", raw: bytes = b"abcd", note: str | None = None):
+        return mod.RichReq(
+            code=mod.ErrCode.NOT_FOUND,
+            created_at=ts,
+            raw=raw,
+            opt_note=note,
+            opt_zero=0,
+            opt_child=None,
+            choice=mod.TextPart(text=text),
+            tags=["t1"],
+            attrs={"a": 1},
+            tree=mod.TreeNode(
+                label="root",
+                children=[mod.TreeNode(label="leaf")],
+            ),
+        )
+
+    cfg = ServerConfig(host="127.0.0.1", port=0, reflection_enable=False)
+    async with ServerRunner(app, cfg) as runner:
+        target = f"127.0.0.1:{runner.bound_port}"
+
+        async with mod.RichSvcClient(
+            target, metadata=[("authorization", "Bearer tok")]
+        ) as client:
+            ch_before = client._channel
+            assert ch_before is not None
+
+            # 1. unary_unary + rich round-trip (404 enum, Timestamp, raw bytes, None vs falsy, oneof, recursive tree)
+            r1 = await client.EchoRich(_build_req(raw=b"abcd", note=None))
+            assert client._channel is ch_before
+            assert r1.code == mod.ErrCode.NOT_FOUND == 404
+            assert r1.created_at == ts
+            assert r1.raw == b"abcd"
+            assert r1.opt_note is None
+            assert r1.opt_zero == 0
+            assert r1.opt_child is None
+            assert isinstance(r1.choice, mod.TextPart) and r1.choice.text == "hello"
+            assert r1.tags == ["t1"]
+            assert r1.attrs == {"a": 1}
+            assert r1.tree is not None and r1.tree.children[0].label == "leaf"
+
+            r_bin = await client.EchoRich(_build_req(raw=b"\x00\xff", note=""))
+            assert r_bin.raw == b"\x00\xff"
+            assert r_bin.opt_note == ""
+            assert client._channel is ch_before
+
+            # 2. unary_stream
+            us_items = [item async for item in client.StreamRich(_build_req())]
+            assert [item.tags for item in us_items] == [["t1", "s0"], ["t1", "s1"]]
+
+            # 3. stream_unary with list[Req] AND async generator
+            su_list = await client.CollectRich(
+                [_build_req(text="a"), _build_req(text="b")]
+            )
+            assert su_list.tags == ["t1", "t1"]
+
+            async def _agen():
+                yield _build_req(text="g1")
+                yield _build_req(text="g2")
+
+            su_agen = await client.CollectRich(_agen())
+            assert su_agen.tags == ["t1", "t1"]
+
+            # 4. stream_stream with list and async generator
+            ss_items = [item async for item in client.ChatRich(_agen())]
+            assert [item.choice.text for item in ss_items] == ["g1", "g2"]
+            assert client._channel is ch_before
+
+            # 5. Per-call timeout triggers DEADLINE_EXCEEDED
+            with pytest.raises(grpc.aio.AioRpcError) as exc_timeout:
+                await client.SlowOp(_build_req(), timeout=0.1)
+            assert exc_timeout.value.code() == grpc.StatusCode.DEADLINE_EXCEEDED
+
+        # 6. Unauthorized client fails without metadata, succeeds with per-call metadata override
+        async with mod.RichSvcClient(target) as unauth_client:
+            with pytest.raises(grpc.aio.AioRpcError) as exc_unauth:
+                await unauth_client.EchoRich(_build_req())
+            assert exc_unauth.value.code() == grpc.StatusCode.UNAUTHENTICATED
+
+            ok_resp = await unauth_client.EchoRich(
+                _build_req(), metadata=[("authorization", "Bearer tok")]
+            )
+            assert ok_resp.code == 404
+
+
+async def test_e2e_generated_sync_client_tls_mtls_nested_and_flat_oneof(tmp_path: Path):
+    ca_crt, srv_crt, srv_key, cli_crt, cli_key = _generate_mtls_certs(tmp_path / "certs")
+
+    proto_dir = tmp_path / "protos"
+    proto_dir.mkdir()
+    proto_file = proto_dir / "sync_svc.proto"
+    proto_file.write_text(
+        'syntax = "proto3";\n'
+        "package syncpkg;\n"
+        "enum Code {\n"
+        "    CODE_OK = 0;\n"
+        "    CODE_MISSING = 404;\n"
+        "}\n"
+        "message Outer {\n"
+        "    message Inner {\n"
+        "        string label = 1;\n"
+        "    }\n"
+        "    Inner inner = 1;\n"
+        "}\n"
+        "message SyncPayload {\n"
+        "    Outer.Inner inner = 1;\n"
+        "    Code code = 2;\n"
+        "    oneof identity {\n"
+        "        string email = 3;\n"
+        "        string username = 4;\n"
+        "    }\n"
+        "}\n"
+        "service SyncSvc {\n"
+        "    rpc UnaryCall(SyncPayload) returns (SyncPayload);\n"
+        "    rpc ServerStreamCall(SyncPayload) returns (stream SyncPayload);\n"
+        "    rpc ClientStreamCall(stream SyncPayload) returns (SyncPayload);\n"
+        "    rpc BidiStreamCall(stream SyncPayload) returns (stream SyncPayload);\n"
+        "}\n"
+    )
+
+    # Compile server pb2 into server_pb2 directory
+    srv_pb2_dir = tmp_path / "server_pb2"
+    protoc_compile(proto_file, python_out=srv_pb2_dir, grpc_python_out=srv_pb2_dir)
+    pb2_mod, pb2_grpc_mod = import_proto_file(srv_pb2_dir / "sync_svc.proto")
+
+    # Generate standalone sync client into isolated directory and delete .proto source
+    sync_sdk_dir = tmp_path / "sync_sdk"
+    sync_sdk_dir.mkdir()
+    sync_client_file = sync_sdk_dir / "sync_client.py"
+    sync_client_file.write_text(proto_to_python_client(proto_file, is_async=False))
+    shutil.rmtree(proto_dir)
+
+    spec = importlib.util.spec_from_file_location("isolated_sync_client", sync_client_file)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    class ServerInner(BaseModel):
+        label: str = ""
+
+    class ServerPayload(BaseModel):
+        inner: ServerInner | None = None
+        code: int = 0
+        email: str | None = None
+        username: str | None = None
+
+    pb2_srv = Pb2Service("SyncSvc", pb2_mod, pb2_grpc_mod)
+
+    @pb2_srv.unary_unary()
+    async def unary_call(req: ServerPayload) -> ServerPayload:
+        return req
+
+    @pb2_srv.unary_stream()
+    async def server_stream_call(req: ServerPayload) -> AsyncIterator[ServerPayload]:
+        for idx in range(2):
+            yield ServerPayload(
+                inner=ServerInner(label=f"{req.inner.label if req.inner else ''}-{idx}"),
+                code=req.code,
+                email=req.email,
+                username=req.username,
+            )
+
+    @pb2_srv.stream_unary()
+    async def client_stream_call(reqs: AsyncIterator[ServerPayload]) -> ServerPayload:
+        last: ServerPayload | None = None
+        labels: list[str] = []
+        async for r in reqs:
+            last = r
+            if r.inner:
+                labels.append(r.inner.label)
+        assert last is not None
+        return ServerPayload(
+            inner=ServerInner(label=",".join(labels)),
+            code=last.code,
+            email=last.email,
+            username=last.username,
+        )
+
+    @pb2_srv.stream_stream()
+    async def bidi_stream_call(
+        reqs: AsyncIterator[ServerPayload],
+    ) -> AsyncIterator[ServerPayload]:
+        async for r in reqs:
+            yield r
+
+    app = FastGRPC(name="Unused", proto="unused.proto", access_log=False)
+    app.add_service(pb2_srv)
+
+    intercepted_methods: list[str] = []
+
+    class RecordingSyncInterceptor(grpc.UnaryUnaryClientInterceptor):
+        def intercept_unary_unary(self, continuation, client_call_details, request):
+            intercepted_methods.append(client_call_details.method)
+            return continuation(client_call_details, request)
+
+    mtls_cfg = ServerConfig(
+        host="127.0.0.1",
+        port=0,
+        reflection_enable=False,
+        ssl_certificate_chain=srv_crt,
+        ssl_private_key=srv_key,
+        ca_certificate=ca_crt,
+    )
+    async with ServerRunner(app, mtls_cfg) as runner:
+        target = f"127.0.0.1:{runner.bound_port}"
+
+        def _exercise_sync_client() -> None:
+            with mod.SyncSvcClient(
+                target,
+                ssl_root_certificates=ca_crt,
+                ssl_private_key=cli_key,
+                ssl_certificate_chain=cli_crt,
+                interceptors=[RecordingSyncInterceptor()],
+            ) as client:
+                # Duplicate-type oneof email vs username + Outer.Inner + 404 enum
+                p_email = mod.SyncPayload(
+                    inner=mod.Outer_Inner(label="nested"),
+                    code=mod.Code.MISSING,
+                    email="user@example.com",
+                )
+                r1 = client.UnaryCall(p_email)
+                assert r1.inner is not None and r1.inner.label == "nested"
+                assert r1.code == mod.Code.MISSING == 404
+                assert r1.email == "user@example.com"
+                assert r1.username is None
+
+                p_user = mod.SyncPayload(
+                    inner=mod.Outer_Inner(label="u"),
+                    code=mod.Code.OK,
+                    username="alice",
+                )
+                r2 = client.UnaryCall(p_user)
+                assert r2.username == "alice"
+                assert r2.email is None
+
+                us = list(client.ServerStreamCall(p_email))
+                assert [item.inner.label for item in us] == ["nested-0", "nested-1"]
+
+                su = client.ClientStreamCall([p_email, p_user])
+                assert su.inner is not None and su.inner.label == "nested,u"
+                assert su.username == "alice"
+
+                ss = list(client.BidiStreamCall([p_email, p_user]))
+                assert [item.email or item.username for item in ss] == [
+                    "user@example.com",
+                    "alice",
+                ]
+
+            # Unauthenticated TLS-only client without client cert rejected under mTLS
+            with mod.SyncSvcClient(target, ssl_root_certificates=ca_crt) as bad_client:
+                with pytest.raises(grpc.RpcError):
+                    bad_client.UnaryCall(p_email)
+
+        await asyncio.to_thread(_exercise_sync_client)
+
+    assert intercepted_methods == [
+        "/syncpkg.SyncSvc/UnaryCall",
+        "/syncpkg.SyncSvc/UnaryCall",
+    ]
