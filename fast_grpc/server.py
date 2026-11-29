@@ -178,6 +178,12 @@ class ServerRunner:
                 logger.info("Running grpc on external server")
         except BaseException:
             self._started = False
+            if self._external_server is None and self.server is not None:
+                try:
+                    await self.server.stop(0)
+                except Exception:
+                    pass
+                self.server = None
             await stack.aclose()
             self._exit_stack = None
             raise

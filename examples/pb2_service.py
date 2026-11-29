@@ -1,7 +1,7 @@
-from pydantic import BaseModel
-
 import greeter_pb2
 import greeter_pb2_grpc
+from pydantic import BaseModel
+
 from fast_grpc import FastGRPC, Pb2Service
 
 app = FastGRPC()

@@ -88,10 +88,21 @@ def snake_to_camel(name):
     return camel_name
 
 
-def load_model_from_file_location(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
+def load_model_from_file_location(name: str, path: Path) -> Any:
+    resolved = str(path.resolve())
+    existing = sys.modules.get(name)
+    if existing is not None and getattr(existing, "__file__", None) == resolved:
+        return existing
+    spec = importlib.util.spec_from_file_location(name, resolved)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not load module '{name}' from '{path}'")
     proto_module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(proto_module)
+    sys.modules[name] = proto_module
+    try:
+        spec.loader.exec_module(proto_module)
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
     return proto_module
 
 

@@ -1,7 +1,6 @@
-import grpc
-
 import fast_grpc_pb2 as pb2
 import fast_grpc_pb2_grpc as pb2_grpc
+import grpc
 
 
 def request_iterator():
