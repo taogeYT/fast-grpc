@@ -8,10 +8,15 @@ from pydantic import BaseModel
 from fast_grpc.types import (
     Double,
     Empty,
+    Float,
     Int32,
     Int64,
+    ProtoField,
     ProtoTag,
     PYTHON_TO_PROTOBUF_TYPES,
+    Sint32,
+    Sint64,
+    Timestamp,
     Uint32,
     Uint64,
 )
@@ -101,3 +106,36 @@ def test_double():
     tags = [a for a in args[1:] if isinstance(a, ProtoTag)]
     assert len(tags) == 1
     assert tags[0].name == "double"
+
+
+class TestProtoFieldAnnotation:
+    def test_valid_number_and_name(self):
+        pf = ProtoField(1)
+        assert pf.number == 1 and pf.name is None
+        pf2 = ProtoField(42, name="text_payload")
+        assert pf2.number == 42 and pf2.name == "text_payload"
+        assert pf == ProtoField(1)
+        assert hash(pf) == hash(ProtoField(1))
+
+    @pytest.mark.parametrize("bad", [0, -1, True, False, 19000, 19500, 19999, 536_870_912])
+    def test_invalid_numbers_raise(self, bad):
+        with pytest.raises(ValueError):
+            ProtoField(bad)
+
+    @pytest.mark.parametrize("bad_name", ["", "123abc", "bad-name", "a b"])
+    def test_invalid_names_raise(self, bad_name):
+        with pytest.raises(ValueError):
+            ProtoField(1, name=bad_name)
+
+
+def test_new_type_aliases():
+    for alias, expected_name, expected_pkg in (
+        (Sint32, "sint32", ""),
+        (Sint64, "sint64", ""),
+        (Float, "float", ""),
+        (Timestamp, "google.protobuf.Timestamp", "google/protobuf/timestamp.proto"),
+    ):
+        tags = [a for a in get_args(alias)[1:] if isinstance(a, ProtoTag)]
+        assert len(tags) == 1
+        assert tags[0].name == expected_name
+        assert tags[0].package == expected_pkg

@@ -11,12 +11,18 @@ repository = "https://github.com/taogeYT/fast-grpc"
 python = ">=3.10"
 protobuf = ">=4.21.1"
 grpcio = ">=1.60.0"
-grpcio-tools = ">=1.60.0"
+grpcio-tools = {version = ">=1.60.0", optional = true}
 pydantic = ">=2.0,<3.0.0"
 logzero = ">=1.7.0,<2.0.0"
 jinja2 = ">=2.11.2"
 grpcio-reflection = ">=1.60.0"
 grpcio-health-checking = ">=1.60.0"
+
+[tool.poetry.extras]
+tools = ["grpcio-tools"]
+
+[tool.poetry.scripts]
+fast-grpc = "fast_grpc.cli:main"
 
 [tool.poetry.group.dev.dependencies]
 ruff = "0.2.0"
@@ -24,6 +30,7 @@ mypy = "^1.10.1"
 pytest = "^8.2.2"
 pytest-asyncio = "^0.23.7"
 pytest-mock = "^3.14.0"
+grpcio-tools = ">=1.60.0"
 ipython = "8.0"
 aiosqlite = "^0.20.0"
 mkdocs = "^1.6.0"
