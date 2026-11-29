@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import signal
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
@@ -6,10 +7,18 @@ from pathlib import Path
 from typing import Any, Sequence
 
 import grpc
-from logzero import logger
 
 from fast_grpc.health import HealthManager
 from fast_grpc.service import BoundService
+
+logger = logging.getLogger("fast_grpc.server")
+
+
+def _get_app_interceptors(app: Any) -> tuple[grpc.aio.ServerInterceptor, ...]:
+    raw = getattr(app, "interceptors", ())
+    if isinstance(raw, (tuple, list)):
+        return tuple(raw)
+    return ()
 
 
 @dataclass
@@ -87,7 +96,7 @@ class ServerRunner:
                     self.config.maximum_concurrent_rpcs,
                     self.config.compression,
                 )
-            ):
+            ) or _get_app_interceptors(self.app):
                 raise ValueError(
                     "Cannot specify server construction options (options, interceptors, "
                     "maximum_concurrent_rpcs, compression) when passing an external server"
@@ -104,8 +113,11 @@ class ServerRunner:
     def _build_server(self) -> grpc.aio.Server:
         if self._external_server is not None:
             return self._external_server
+        combined_interceptors = _get_app_interceptors(self.app) + tuple(
+            self.config.interceptors or ()
+        )
         return grpc.aio.server(
-            interceptors=self.config.interceptors,
+            interceptors=combined_interceptors or None,
             options=self.config.options,
             maximum_concurrent_rpcs=self.config.maximum_concurrent_rpcs,
             compression=self.config.compression,

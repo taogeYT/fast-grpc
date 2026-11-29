@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import asyncio
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 from typing import (
@@ -18,12 +19,12 @@ from google.protobuf import descriptor_pool
 from grpc.aio import Server
 from grpc_health.v1 import health_pb2
 from grpc_reflection.v1alpha import reflection, reflection_pb2
-from logzero import logger
 from pydantic import BaseModel
 
 from fast_grpc.descriptor import register_file_schema, seed_file_descriptor
+from fast_grpc.exceptions import ExceptionHandler
 from fast_grpc.health import HealthManager
-from fast_grpc.middleware import ServerErrorMiddleware, ServerStreamingErrorMiddleware
+from fast_grpc.middleware import AccessLogMiddleware, ExceptionMiddleware
 from fast_grpc.proto import render_proto_file
 from fast_grpc.schema import FileSchema, SchemaBuilder
 from fast_grpc.server import ServerConfig, ServerRunner
@@ -37,6 +38,8 @@ from fast_grpc.service import (
 )
 from fast_grpc.types import ProtoTag
 from fast_grpc.utils import protoc_compile
+
+logger = logging.getLogger("fast_grpc.app")
 
 T = TypeVar("T")
 R = TypeVar("R")
@@ -64,6 +67,8 @@ class FastGRPC:
         timeout: Optional[float] = None,
         lifespan: Optional[Callable[["FastGRPC"], AsyncContextManager[Any]]] = None,
         strict_field_numbers: bool = False,
+        debug: bool = False,
+        access_log: bool | AccessLogMiddleware = True,
     ):
         """
         Args:
@@ -73,17 +78,24 @@ class FastGRPC:
             timeout: default timeout in seconds for all methods (can be overridden per-service and per-method).
             lifespan: optional async context manager factory called with the app on server start/stop.
             strict_field_numbers: require explicit ProtoField numbers on all model fields.
+            debug: expose detailed exception strings to gRPC clients when True.
+            access_log: enable metadata access logging (True/False or custom AccessLogMiddleware).
         """
         _validate_timeout(timeout)
+        if not isinstance(access_log, (bool, AccessLogMiddleware)):
+            raise TypeError(
+                f"access_log must be a bool or AccessLogMiddleware, got {type(access_log).__name__}"
+            )
         self.service = Service(name=name, proto=proto, timeout=None)
         self._services: dict[str, BaseService] = {self.service.full_name: self.service}
-        self._middlewares: list[Callable[..., Any]] = [ServerErrorMiddleware()]
-        self._server_streaming_middlewares: list[Callable[..., Any]] = [
-            ServerStreamingErrorMiddleware()
-        ]
+        self._middlewares: list[Callable[..., Any]] = []
+        self._exception_handlers: dict[type[Exception], ExceptionHandler] = {}
+        self._interceptors: list[grpc.aio.ServerInterceptor] = []
         self._type_mapping = type_mapping
         self._timeout = timeout
         self._strict_field_numbers = strict_field_numbers
+        self._debug = debug
+        self._access_log = access_log
         self.lifespan = lifespan
         self.state = SimpleNamespace()
 
@@ -187,22 +199,58 @@ class FastGRPC:
                 compiled.append(resolved_python_out / rel_dir / f"{stem}_pb2.pyi")
         return compiled
 
-    def add_middleware(
-        self, middleware: Callable[..., Any], is_server_streaming: bool = False
-    ) -> None:
-        if is_server_streaming:
-            self._server_streaming_middlewares.append(middleware)
-        else:
-            self._middlewares.append(middleware)
+    def add_middleware(self, middleware: Callable[..., Any]) -> None:
+        self._middlewares.append(middleware)
 
-    def middleware(
-        self, is_server_streaming: bool = False
-    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    def middleware(self) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
-            self.add_middleware(func, is_server_streaming)
+            self.add_middleware(func)
             return func
 
         return decorator
+
+    def add_exception_handler(
+        self, exc_class: type[Exception], handler: ExceptionHandler
+    ) -> None:
+        if not isinstance(exc_class, type) or not issubclass(exc_class, Exception):
+            raise TypeError(
+                f"exc_class must be an Exception subclass, got {exc_class!r}"
+            )
+        self._exception_handlers[exc_class] = handler
+
+    def exception_handler(
+        self, exc_class: type[Exception]
+    ) -> Callable[[ExceptionHandler], ExceptionHandler]:
+        def decorator(func: ExceptionHandler) -> ExceptionHandler:
+            self.add_exception_handler(exc_class, func)
+            return func
+
+        return decorator
+
+    def add_interceptor(self, interceptor: grpc.aio.ServerInterceptor) -> None:
+        self._interceptors.append(interceptor)
+
+    @property
+    def interceptors(self) -> tuple[grpc.aio.ServerInterceptor, ...]:
+        return tuple(self._interceptors)
+
+    def _build_service_middlewares(
+        self, service: BaseService
+    ) -> list[Callable[..., Any]]:
+        stack: list[Callable[..., Any]] = []
+        if self._access_log is True:
+            stack.append(AccessLogMiddleware())
+        elif isinstance(self._access_log, AccessLogMiddleware):
+            stack.append(self._access_log)
+        stack.append(
+            ExceptionMiddleware(
+                (service.exception_handlers, self._exception_handlers),
+                debug=self._debug,
+            )
+        )
+        stack.extend(self._middlewares)
+        stack.extend(service.middlewares)
+        return stack
 
     def unary_unary(
         self,
@@ -397,6 +445,8 @@ class FastGRPC:
                 proto=self.service.proto,
                 timeout=service.timeout,
             )
+            copied.middlewares = list(service.middlewares)
+            copied.exception_handlers = dict(service.exception_handlers)
         else:
             copied = service.copy()
 
@@ -417,6 +467,10 @@ class FastGRPC:
             raise ValueError(
                 f"Conflicting timeout for service '{key}': {existing.timeout} vs {service.timeout}"
             )
+        for mw in service.middlewares:
+            if mw not in existing.middlewares:
+                existing.middlewares.append(mw)
+        existing.exception_handlers.update(service.exception_handlers)
         existing.methods.update(service.methods)
 
     def add_to_server(self, server: Server) -> list[BoundService]:
@@ -441,8 +495,7 @@ class FastGRPC:
                     server,
                     service_descriptor,
                     pool,
-                    self._middlewares,
-                    self._server_streaming_middlewares,
+                    self._build_service_middlewares(svc),
                     default_timeout=self._timeout,
                 )
                 if result is not None:
@@ -454,19 +507,18 @@ class FastGRPC:
                 continue
             if isinstance(service, Service):
                 continue
+            service_middlewares = self._build_service_middlewares(service)
             if isinstance(service, Pb2Service):
                 result = service.bind_to_server(
                     server,
-                    self._middlewares,
-                    self._server_streaming_middlewares,
+                    service_middlewares,
                     default_timeout=self._timeout,
                     descriptor_pool=pool,
                 )
             else:
                 result = service.bind_to_server(
                     server,
-                    self._middlewares,
-                    self._server_streaming_middlewares,
+                    service_middlewares,
                     default_timeout=self._timeout,
                 )
             if result is not None:

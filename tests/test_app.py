@@ -63,10 +63,10 @@ async def test_add_middleware(app):
         return await call_next(request, context)
 
     app.add_middleware(test_middleware)
-    assert len(app._middlewares) == 2
+    assert app._middlewares == [test_middleware]
 
-    app.add_middleware(test_middleware, is_server_streaming=True)
-    assert len(app._server_streaming_middlewares) == 2
+    with pytest.raises(TypeError):
+        app.add_middleware(test_middleware, is_server_streaming=True)  # type: ignore[call-arg]
 
 
 async def test_middleware_decorator(app):
@@ -74,14 +74,10 @@ async def test_middleware_decorator(app):
     async def test_middleware(call_next, request, context):
         return await call_next(request, context)
 
-    assert len(app._middlewares) == 2
+    assert app._middlewares == [test_middleware]
 
-    @app.middleware(is_server_streaming=True)
-    async def test_streaming_middleware(call_next, request, context):
-        async for response in call_next(request, context):
-            yield response
-
-    assert len(app._server_streaming_middlewares) == 2
+    with pytest.raises(TypeError):
+        app.middleware(is_server_streaming=True)  # type: ignore[call-arg]
 
 
 async def test_unary_unary_decorator(app):
@@ -540,5 +536,144 @@ async def test_public_exports():
         "Sint64",
         "Float",
         "Timestamp",
+        "GRPCError",
+        "ResponseValidationError",
+        "BaseMiddleware",
+        "ExceptionMiddleware",
+        "AccessLogMiddleware",
     ):
         assert hasattr(fast_grpc, name)
+
+
+async def test_fastgrpc_debug_access_log_and_exception_handlers():
+    from fast_grpc.exceptions import GRPCError
+    from fast_grpc.middleware import AccessLogMiddleware, ExceptionMiddleware
+
+    async def app_mw(call_next, req, ctx):
+        return await call_next(req, ctx)
+
+    async def svc_mw(call_next, req, ctx):
+        return await call_next(req, ctx)
+
+    async def app_err_handler(exc, ctx):
+        return GRPCError(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
+
+    async def svc_err_handler(exc, ctx):
+        return GRPCError(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
+
+    app = FastGRPC(name="App", proto="app.proto", debug=True, access_log=True)
+    app.add_middleware(app_mw)
+    app.exception_handler(ValueError)(app_err_handler)
+
+    svc = Service("Orders", "orders.proto")
+    svc.add_middleware(svc_mw)
+    svc.add_exception_handler(RuntimeError, svc_err_handler)
+
+    stack = app._build_service_middlewares(svc)
+    assert len(stack) == 4
+    assert isinstance(stack[0], AccessLogMiddleware)
+    assert isinstance(stack[1], ExceptionMiddleware)
+    assert stack[1]._debug is True
+    assert stack[1]._handler_scopes == (
+        {RuntimeError: svc_err_handler},
+        {ValueError: app_err_handler},
+    )
+    assert stack[2] is app_mw
+    assert stack[3] is svc_mw
+
+    # access_log=False omits AccessLogMiddleware
+    app_no_log = FastGRPC(access_log=False)
+    stack_no_log = app_no_log._build_service_middlewares(svc)
+    assert len(stack_no_log) == 2
+    assert isinstance(stack_no_log[0], ExceptionMiddleware)
+    assert stack_no_log[1] is svc_mw
+
+    # Custom AccessLogMiddleware instance is preserved directly
+    custom_access = AccessLogMiddleware(log_payload=True)
+    app_custom = FastGRPC(access_log=custom_access)
+    assert app_custom._build_service_middlewares(svc)[0] is custom_access
+
+    # Invalid access_log type rejected
+    with pytest.raises(TypeError, match="access_log"):
+        FastGRPC(access_log="yes")  # type: ignore[arg-type]
+
+    # Invalid exception handler class rejected
+    with pytest.raises(TypeError, match="Exception"):
+        app.add_exception_handler(str, app_err_handler)  # type: ignore[arg-type]
+
+
+async def test_add_service_preserves_and_merges_middlewares_and_exception_handlers():
+    from fast_grpc.exceptions import GRPCError
+
+    async def mw1(call_next, req, ctx):
+        return await call_next(req, ctx)
+
+    async def mw2(call_next, req, ctx):
+        return await call_next(req, ctx)
+
+    async def h1(exc, ctx):
+        return GRPCError(grpc.StatusCode.INVALID_ARGUMENT, "h1")
+
+    async def h2(exc, ctx):
+        return GRPCError(grpc.StatusCode.FAILED_PRECONDITION, "h2")
+
+    app = FastGRPC(name="Main", proto="main.proto")
+
+    s1 = Service(name="Orders")  # empty proto -> inherits main.proto
+    s1.add_middleware(mw1)
+    s1.add_exception_handler(ValueError, h1)
+
+    @s1.unary_unary()
+    async def op1(req: RequestModel) -> ResponseModel:
+        return ResponseModel(reply=req.message)
+
+    app.add_service(s1)
+    assert s1.proto == ""  # caller untouched
+    stored = app._services["main.proto:Orders"]
+    assert stored.middlewares == [mw1]
+    assert stored.exception_handlers == {ValueError: h1}
+
+    # Mutating caller after add_service does not mutate stored service
+    s1.middlewares.append(mw2)
+    s1.exception_handlers[RuntimeError] = h2
+    assert stored.middlewares == [mw1]
+    assert RuntimeError not in stored.exception_handlers
+
+    # Merging another service with same full_name appends non-duplicate middlewares and updates handlers
+    s2 = Service(name="Orders", proto="main.proto")
+    s2.add_middleware(mw1)  # duplicate -> skipped
+    s2.add_middleware(mw2)  # new -> appended
+    s2.add_exception_handler(RuntimeError, h2)
+
+    @s2.unary_unary()
+    async def op2(req: RequestModel) -> ResponseModel:
+        return ResponseModel(reply=req.message)
+
+    app.add_service(s2)
+    assert stored.middlewares == [mw1, mw2]
+    assert stored.exception_handlers == {ValueError: h1, RuntimeError: h2}
+    assert set(stored.methods.keys()) == {"Op1", "Op2"}
+
+
+async def test_add_interceptor_and_public_exports_and_stdlib_logging():
+    import logging
+    from pathlib import Path
+
+    import fast_grpc
+
+    class DummyInterceptor(grpc.aio.ServerInterceptor):
+        async def intercept_service(self, continuation, handler_call_details):
+            return await continuation(handler_call_details)
+
+    app = FastGRPC()
+    ic = DummyInterceptor()
+    app.add_interceptor(ic)
+    assert app.interceptors == (ic,)
+
+    pkg_logger = logging.getLogger("fast_grpc")
+    assert any(isinstance(h, logging.NullHandler) for h in pkg_logger.handlers)
+
+    pyproject_text = Path("pyproject.toml").read_text()
+    assert "logzero" not in pyproject_text
+    assert hasattr(fast_grpc, "GRPCError")
+    assert hasattr(fast_grpc, "BaseMiddleware")

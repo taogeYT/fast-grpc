@@ -209,3 +209,40 @@ async def test_server_runner_serve_removes_signal_handlers_on_cancel():
     removed_sigs = {c.args[0] for c in mock_remove.call_args_list}
     assert removed_sigs == {signal.SIGTERM, signal.SIGINT}
     mock_server.stop.assert_awaited_once_with(1.0)
+
+
+async def test_server_runner_merges_app_and_config_interceptors():
+    class DummyInterceptor(grpc.aio.ServerInterceptor):
+        async def intercept_service(self, continuation, handler_call_details):
+            return await continuation(handler_call_details)
+
+    app_ic = DummyInterceptor()
+    cfg_ic = DummyInterceptor()
+    app = Mock(lifespan=None, interceptors=(app_ic,))
+    app.add_to_server.return_value = []
+
+    ext = AsyncMock(spec=grpc.aio.Server)
+    with pytest.raises(ValueError, match="interceptors"):
+        ServerRunner(
+            app, ServerConfig(host=None, port=None, reflection_enable=False), server=ext
+        )
+
+    fake_created_server = AsyncMock(spec=grpc.aio.Server)
+    fake_created_server.add_insecure_port = Mock(return_value=50051)
+    with patch(
+        "fast_grpc.server.grpc.aio.server", return_value=fake_created_server
+    ) as mock_grpc_server:
+        runner = ServerRunner(
+            app,
+            ServerConfig(
+                host="127.0.0.1",
+                port=50051,
+                reflection_enable=False,
+                interceptors=(cfg_ic,),
+            ),
+        )
+        async with runner:
+            pass
+
+    mock_grpc_server.assert_called_once()
+    assert mock_grpc_server.call_args.kwargs["interceptors"] == (app_ic, cfg_ic)

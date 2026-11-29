@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import importlib.util
 import inspect
+import logging
 import os
 import re
 import subprocess
@@ -22,7 +23,6 @@ from typing import (
 
 from google.protobuf.json_format import Parse
 from google.protobuf.text_format import MessageToString
-from logzero import logger
 
 from fast_grpc.codec import (
     dict_to_message as dict_to_message,
@@ -33,6 +33,8 @@ from fast_grpc.codec import (
 from fast_grpc.codec import (
     pydantic_to_message as pydantic_to_message,
 )
+
+logger = logging.getLogger("fast_grpc.utils")
 
 
 def import_string(dotted_path):
