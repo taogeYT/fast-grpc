@@ -174,14 +174,20 @@ def generate_type_name(type_: Any) -> str:
     else:
         if _is_sequence_type(origin):
             if not args:
-                raise ValueError(f"Sequence type '{type_}' must specify an element type")
+                raise ValueError(
+                    f"Sequence type '{type_}' must specify an element type"
+                )
             return f"{generate_type_name(args[0])}List"
         if _is_dict_type(origin):
             if len(args) != 2:
-                raise ValueError(f"Dict type '{type_}' must specify key and value types")
+                raise ValueError(
+                    f"Dict type '{type_}' must specify key and value types"
+                )
             return f"{generate_type_name(args[0])}{generate_type_name(args[1])}Dict"
 
-    raise ValueError(f"Unsupported type '{type_}' (must be a type or supported generic)")
+    raise ValueError(
+        f"Unsupported type '{type_}' (must be a type or supported generic)"
+    )
 
 
 def _unwrap_annotated(
@@ -247,9 +253,7 @@ def _parse_reserved(
                 )
             names.append(item)
         else:
-            raise ValueError(
-                f"Invalid reserved entry {item!r} on '{schema.__name__}'"
-            )
+            raise ValueError(f"Invalid reserved entry {item!r} on '{schema.__name__}'")
     return tuple(numbers), tuple(names)
 
 

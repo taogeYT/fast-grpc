@@ -34,9 +34,7 @@ class ProtoField:
 
     def __init__(self, number: int, *, name: str | None = None) -> None:
         if not isinstance(number, int) or isinstance(number, bool):
-            raise ValueError(
-                f"Protobuf field number must be an int, got {number!r}"
-            )
+            raise ValueError(f"Protobuf field number must be an int, got {number!r}")
         if not (1 <= number <= _MAX_FIELD_NUMBER):
             raise ValueError(
                 f"Protobuf field number must be between 1 and {_MAX_FIELD_NUMBER}, got {number}"
@@ -89,5 +87,7 @@ Float = Annotated[float, ProtoTag(name="float")]
 Double = Annotated[float, ProtoTag(name="double")]
 Timestamp = Annotated[
     datetime,
-    ProtoTag(name="google.protobuf.Timestamp", package="google/protobuf/timestamp.proto"),
+    ProtoTag(
+        name="google.protobuf.Timestamp", package="google/protobuf/timestamp.proto"
+    ),
 ]

@@ -179,7 +179,10 @@ def _is_map_field(field: FieldDescriptor) -> bool:
 def _is_real_oneof(oneof: OneofDescriptor) -> bool:
     if len(oneof.fields) == 1:
         only_field = oneof.fields[0]
-        if getattr(only_field, "proto3_optional", False) or oneof.name == f"_{only_field.name}":
+        if (
+            getattr(only_field, "proto3_optional", False)
+            or oneof.name == f"_{only_field.name}"
+        ):
             return False
     return True
 
@@ -192,7 +195,9 @@ def _get_source_value(
             return True, source[name]
         return False, None
     model_fields = type(source).model_fields
-    if name in model_fields or name in (getattr(source, "__pydantic_extra__", None) or {}):
+    if name in model_fields or name in (
+        getattr(source, "__pydantic_extra__", None) or {}
+    ):
         return True, getattr(source, name)
     return False, None
 
@@ -459,7 +464,11 @@ def _decode_message_to_dict(
             for bf in oneof_desc.fields:
                 if pydantic_model is not None and bf.name not in model_fields:
                     continue
-                ann = model_fields[bf.name].annotation if bf.name in model_fields else None
+                ann = (
+                    model_fields[bf.name].annotation
+                    if bf.name in model_fields
+                    else None
+                )
                 if bf.name == active:
                     data[bf.name] = _decode_singular_field(message, bf, ann)
                 elif ann is None or _annotation_accepts_none(ann):
@@ -470,7 +479,9 @@ def _decode_message_to_dict(
             continue
         if pydantic_model is not None and field.name not in model_fields:
             continue
-        ann = model_fields[field.name].annotation if field.name in model_fields else None
+        ann = (
+            model_fields[field.name].annotation if field.name in model_fields else None
+        )
 
         if _is_map_field(field):
             val_field = field.message_type.fields_by_name["value"]

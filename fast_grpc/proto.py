@@ -326,7 +326,9 @@ class ClientBuilder:
         self._processing_stack.add(message)
         for i, field in enumerate(message.fields):
             type_name = self._get_type_name(field)
-            schema.fields.append(ClientProtoField(name=field.name, type=type_name, index=i))
+            schema.fields.append(
+                ClientProtoField(name=field.name, type=type_name, index=i)
+            )
         self._processing_stack.remove(message)
         self._processed_messages.append(message)
         return schema

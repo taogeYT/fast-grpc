@@ -154,9 +154,7 @@ class FastGRPC:
         strict_field_numbers: bool | None = None,
     ) -> list[Path]:
         base_out = Path(output_dir)
-        resolved_python_out = (
-            Path(python_out) if python_out is not None else base_out
-        )
+        resolved_python_out = Path(python_out) if python_out is not None else base_out
         resolved_grpc_python_out = (
             Path(grpc_python_out)
             if grpc_python_out is not None

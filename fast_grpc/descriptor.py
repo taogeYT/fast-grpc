@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import importlib
+
 from google.protobuf import descriptor_pb2, descriptor_pool
 from google.protobuf.descriptor import FileDescriptor
 
@@ -157,7 +158,9 @@ def _populate_message_descriptor(
                 fp.oneof_index = syn_index
 
 
-def build_file_descriptor_proto(schema: FileSchema) -> descriptor_pb2.FileDescriptorProto:
+def build_file_descriptor_proto(
+    schema: FileSchema,
+) -> descriptor_pb2.FileDescriptorProto:
     """Compile a FileSchema IR into an in-memory FileDescriptorProto."""
     fdp = descriptor_pb2.FileDescriptorProto()
     fdp.syntax = "proto3"

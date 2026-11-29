@@ -29,9 +29,7 @@ def load_app_target(target: str) -> FastGRPC:
     obj: Any = module
     for part in attr_path.split("."):
         if not hasattr(obj, part):
-            raise ValueError(
-                f"Target {target!r} not found: missing attribute {part!r}"
-            )
+            raise ValueError(f"Target {target!r} not found: missing attribute {part!r}")
         obj = getattr(obj, part)
 
     if not isinstance(obj, FastGRPC):
@@ -116,9 +114,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         app = load_app_target(args.target)
         if args.group == "proto" and args.proto_cmd == "export":
-            paths = app.export_proto(
-                args.out, strict_field_numbers=strict_override
-            )
+            paths = app.export_proto(args.out, strict_field_numbers=strict_override)
         elif args.group == "proto" and args.proto_cmd == "compile":
             paths = app.compile_proto(
                 args.out,

@@ -25,9 +25,13 @@ from google.protobuf.text_format import MessageToString
 from logzero import logger
 
 from fast_grpc.codec import (
-    dict_to_message,
-    message_to_pydantic,
-    pydantic_to_message,
+    dict_to_message as dict_to_message,
+)
+from fast_grpc.codec import (
+    message_to_pydantic as message_to_pydantic,
+)
+from fast_grpc.codec import (
+    pydantic_to_message as pydantic_to_message,
 )
 
 

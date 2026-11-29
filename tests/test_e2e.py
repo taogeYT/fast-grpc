@@ -3,17 +3,31 @@ import shutil
 import subprocess
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from enum import IntEnum
 from pathlib import Path
-from typing import AsyncIterator
+from typing import Annotated, AsyncIterator
+from unittest.mock import patch
+from uuid import UUID, uuid4
 
 import grpc
 import pytest
+from google.protobuf import message_factory
 from grpc_health.v1 import health_pb2, health_pb2_grpc
 from grpc_reflection.v1alpha import reflection_pb2, reflection_pb2_grpc
 from pydantic import BaseModel
 
-from fast_grpc import FastGRPC, ServerConfig, ServerRunner, Service, ServiceContext
-from fast_grpc.utils import import_proto_file
+from fast_grpc import (
+    FastGRPC,
+    Pb2Service,
+    ProtoField,
+    ServerConfig,
+    ServerRunner,
+    Service,
+    ServiceContext,
+    Timestamp,
+)
+from fast_grpc.utils import import_proto_file, protoc_compile
 
 
 class EchoReq(BaseModel):
@@ -66,7 +80,10 @@ async def test_e2e_all_four_rpc_modes_and_metadata(e2e_proto: str):
 
     async with ServerRunner(app, ServerConfig(host="127.0.0.1", port=0)) as runner:
         assert runner.bound_port is not None and runner.bound_port > 0
-        pb2, pb2_grpc = import_proto_file(Path(e2e_proto))
+        assert not Path(e2e_proto).exists()
+        stub_dir = Path("client_stubs")
+        app.compile_proto(stub_dir)
+        pb2, pb2_grpc = import_proto_file(stub_dir / e2e_proto)
 
         async with grpc.aio.insecure_channel(
             f"127.0.0.1:{runner.bound_port}"
@@ -112,7 +129,9 @@ async def test_e2e_unary_timeout_cancels_slow_handler(e2e_proto: str):
         return EchoResp(reply="late")
 
     async with ServerRunner(app, ServerConfig(host="127.0.0.1", port=0)) as runner:
-        pb2, pb2_grpc = import_proto_file(Path(e2e_proto))
+        stub_dir = Path("client_stubs")
+        app.compile_proto(stub_dir)
+        pb2, pb2_grpc = import_proto_file(stub_dir / e2e_proto)
         async with grpc.aio.insecure_channel(
             f"127.0.0.1:{runner.bound_port}"
         ) as channel:
@@ -141,7 +160,9 @@ async def test_e2e_streaming_timeout_runs_generator_finally(e2e_proto: str):
             cleaned_up.set()
 
     async with ServerRunner(app, ServerConfig(host="127.0.0.1", port=0)) as runner:
-        pb2, pb2_grpc = import_proto_file(Path(e2e_proto))
+        stub_dir = Path("client_stubs")
+        app.compile_proto(stub_dir)
+        pb2, pb2_grpc = import_proto_file(stub_dir / e2e_proto)
         async with grpc.aio.insecure_channel(
             f"127.0.0.1:{runner.bound_port}"
         ) as channel:
@@ -185,7 +206,9 @@ async def test_e2e_stream_unary_timeout_and_service_level_timeout_and_client_dea
     app.add_service(svc_with_timeout)
 
     async with ServerRunner(app, ServerConfig(host="127.0.0.1", port=0)) as runner:
-        pb2, pb2_grpc = import_proto_file(Path(e2e_proto))
+        stub_dir = Path("client_stubs")
+        app.compile_proto(stub_dir)
+        pb2, pb2_grpc = import_proto_file(stub_dir / e2e_proto)
         async with grpc.aio.insecure_channel(
             f"127.0.0.1:{runner.bound_port}"
         ) as channel:
@@ -307,7 +330,9 @@ async def test_e2e_lifespan_and_multi_server_reuse(e2e_proto: str):
     async with ServerRunner(app, cfg) as r1, ServerRunner(app, cfg) as r2:
         assert r1.bound_port != r2.bound_port
         assert app.state.value == "ready"
-        pb2, pb2_grpc = import_proto_file(Path(e2e_proto))
+        stub_dir = Path("client_stubs")
+        app.compile_proto(stub_dir)
+        pb2, pb2_grpc = import_proto_file(stub_dir / e2e_proto)
 
         for port in (r1.bound_port, r2.bound_port):
             async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as ch:
@@ -440,6 +465,10 @@ async def test_e2e_tls_and_mtls_handshake(e2e_proto: str, tmp_path: Path):
     async def ping(request: EchoReq) -> EchoResp:
         return EchoResp(reply=f"tls:{request.msg}")
 
+    stub_dir = tmp_path / "client_stubs"
+    app.compile_proto(stub_dir)
+    pb2, pb2_grpc = import_proto_file(stub_dir / e2e_proto)
+
     # 1. Server-only TLS
     tls_cfg = ServerConfig(
         host="127.0.0.1",
@@ -449,7 +478,6 @@ async def test_e2e_tls_and_mtls_handshake(e2e_proto: str, tmp_path: Path):
         ssl_private_key=srv_key,
     )
     async with ServerRunner(app, tls_cfg) as runner:
-        pb2, pb2_grpc = import_proto_file(Path(e2e_proto))
         creds = grpc.ssl_channel_credentials(root_certificates=ca_crt.read_bytes())
         async with grpc.aio.secure_channel(
             f"127.0.0.1:{runner.bound_port}", creds
@@ -468,7 +496,6 @@ async def test_e2e_tls_and_mtls_handshake(e2e_proto: str, tmp_path: Path):
         ca_certificate=ca_crt,
     )
     async with ServerRunner(app, mtls_cfg) as runner:
-        pb2, pb2_grpc = import_proto_file(Path(e2e_proto))
 
         # Unauthenticated client rejected
         no_client_cert_creds = grpc.ssl_channel_credentials(
@@ -493,3 +520,284 @@ async def test_e2e_tls_and_mtls_handshake(e2e_proto: str, tmp_path: Path):
             good_stub = pb2_grpc.TlsSvcStub(good_ch)
             resp = await good_stub.Ping(pb2.EchoReq(msg="mtls"))
             assert resp.reply == "tls:mtls"
+
+
+async def test_e2e_zero_disk_readonly_working_directory(tmp_path: Path, monkeypatch):
+    ro_dir = tmp_path / "readonly"
+    ro_dir.mkdir()
+    ro_dir.chmod(0o555)
+    monkeypatch.chdir(ro_dir)
+
+    app = FastGRPC(name="ReadOnlySvc", proto="readonly_svc.proto")
+
+    @app.unary_unary()
+    async def echo(req: EchoReq) -> EchoResp:
+        return EchoResp(reply=f"mem:{req.msg}")
+
+    try:
+        with patch(
+            "fast_grpc.utils.subprocess.run",
+            side_effect=AssertionError("protoc must not run at runtime"),
+        ):
+            async with ServerRunner(
+                app, ServerConfig(host="127.0.0.1", port=0)
+            ) as runner:
+                assert runner.bound_port is not None
+                svc_desc = runner.bound_services[0].service_descriptor
+                assert svc_desc is not None
+                md = svc_desc.methods_by_name["Echo"]
+                req_cls = message_factory.GetMessageClass(md.input_type)
+                resp_cls = message_factory.GetMessageClass(md.output_type)
+
+                async with grpc.aio.insecure_channel(
+                    f"127.0.0.1:{runner.bound_port}"
+                ) as channel:
+                    call = channel.unary_unary(
+                        f"/{svc_desc.full_name}/Echo",
+                        request_serializer=req_cls.SerializeToString,
+                        response_deserializer=resp_cls.FromString,
+                    )
+                    resp = await call(req_cls(msg="ro"))
+                    assert resp.reply == "mem:ro"
+
+                assert list(ro_dir.iterdir()) == []
+    finally:
+        ro_dir.chmod(0o755)
+
+
+async def test_e2e_protoc_client_wire_compatibility_with_in_memory_server(
+    tmp_path: Path, monkeypatch
+):
+    class Status(IntEnum):
+        UNKNOWN = 0
+        ACTIVE = 1
+
+    class Child(BaseModel):
+        label: Annotated[str, ProtoField(1)] = ""
+        opt_inner: Annotated[str | None, ProtoField(2)] = None
+
+    class TextBranch(BaseModel):
+        text: Annotated[str, ProtoField(1)]
+
+    class NumBranch(BaseModel):
+        value: Annotated[int, ProtoField(1)]
+
+    class TreeNode(BaseModel):
+        name: Annotated[str, ProtoField(1)]
+        children: Annotated[list["TreeNode"], ProtoField(2)] = []
+
+    TreeNode.model_rebuild()
+
+    class ComplexPayload(BaseModel):
+        __proto_reserved__ = (2, (20, 22), "legacy_field")
+        iso_dt: Annotated[datetime, ProtoField(1)]
+        ts: Annotated[Timestamp, ProtoField(3)]
+        uid: Annotated[UUID, ProtoField(4)]
+        raw_ascii4: Annotated[bytes, ProtoField(5)]
+        raw_bin: Annotated[bytes, ProtoField(6)]
+        status: Annotated[Status, ProtoField(7)]
+        opt_str: Annotated[str | None, ProtoField(8)] = None
+        opt_num: Annotated[int | None, ProtoField(9)] = None
+        opt_child: Annotated[Child | None, ProtoField(10)] = None
+        choice: Annotated[TextBranch, ProtoField(11)] | Annotated[
+            NumBranch, ProtoField(12)
+        ] | None = None
+        tags: Annotated[list[str], ProtoField(13)] = []
+        counts: Annotated[dict[str, int], ProtoField(14)] = {}
+        tree: Annotated[TreeNode | None, ProtoField(15)] = None
+
+    runtime_cwd = tmp_path / "runtime_cwd"
+    runtime_cwd.mkdir()
+    monkeypatch.chdir(runtime_cwd)
+
+    app = FastGRPC(
+        name="WireSvc", proto="wire_compat.proto", strict_field_numbers=True
+    )
+
+    @app.unary_unary()
+    async def roundtrip(req: ComplexPayload) -> ComplexPayload:
+        return req
+
+    # Start server purely in memory; compile client stubs into separate directory
+    async with ServerRunner(app, ServerConfig(host="127.0.0.1", port=0)) as runner:
+        assert list(runtime_cwd.iterdir()) == []
+
+        client_dir = tmp_path / "client_stubs"
+        app.compile_proto(client_dir)
+        pb2, pb2_grpc = import_proto_file(client_dir / "wire_compat.proto")
+
+        dt = datetime(2026, 11, 29, 12, 30, 0, tzinfo=timezone.utc)
+        uid = uuid4()
+
+        # Case 1: falsy explicit optionals, empty Child(), oneof branch, bytes, Timestamp, tree
+        pb_req1 = pb2.ComplexPayload(
+            iso_dt=dt.isoformat(),
+            uid=str(uid),
+            raw_ascii4=b"abcd",
+            raw_bin=b"\x00\xff\xfe\x01",
+            status=pb2.STATUS_ACTIVE,
+            opt_str="",
+            opt_num=0,
+            opt_child=pb2.Child(),
+            choice_text_branch=pb2.TextBranch(text="hello"),
+            tags=["a", "b"],
+            counts={"k": 9},
+            tree=pb2.TreeNode(
+                name="root", children=[pb2.TreeNode(name="leaf")]
+            ),
+        )
+        pb_req1.ts.FromDatetime(dt)
+
+        # Case 2: unset optionals (None), unset oneof, unset child
+        pb_req2 = pb2.ComplexPayload(
+            iso_dt=dt.isoformat(),
+            uid=str(uid),
+            raw_ascii4=b"wxyz",
+            raw_bin=b"\x01\x02",
+            status=pb2.STATUS_UNKNOWN,
+        )
+        pb_req2.ts.FromDatetime(dt)
+
+        async with grpc.aio.insecure_channel(
+            f"127.0.0.1:{runner.bound_port}"
+        ) as channel:
+            stub = pb2_grpc.WireSvcStub(channel)
+
+            resp1 = await stub.Roundtrip(pb_req1)
+            assert resp1.iso_dt == dt.isoformat()
+            assert resp1.ts.ToDatetime() == dt.replace(tzinfo=None)
+            assert resp1.uid == str(uid)
+            assert resp1.raw_ascii4 == b"abcd"
+            assert resp1.raw_bin == b"\x00\xff\xfe\x01"
+            assert resp1.status == pb2.STATUS_ACTIVE
+            assert resp1.HasField("opt_str") and resp1.opt_str == ""
+            assert resp1.HasField("opt_num") and resp1.opt_num == 0
+            assert resp1.HasField("opt_child") and resp1.opt_child.label == ""
+            assert resp1.WhichOneof("choice") == "choice_text_branch"
+            assert resp1.choice_text_branch.text == "hello"
+            assert list(resp1.tags) == ["a", "b"]
+            assert dict(resp1.counts) == {"k": 9}
+            assert resp1.tree.name == "root"
+            assert resp1.tree.children[0].name == "leaf"
+
+            resp2 = await stub.Roundtrip(pb_req2)
+            assert not resp2.HasField("opt_str")
+            assert not resp2.HasField("opt_num")
+            assert not resp2.HasField("opt_child")
+            assert resp2.WhichOneof("choice") is None
+
+
+async def test_e2e_multi_app_same_proto_isolation_and_mixed_reflection(tmp_path: Path):
+    # Part A: Two FastGRPC apps using identical proto="same.proto" run concurrently
+    class ReqA(BaseModel):
+        a: Annotated[str, ProtoField(1)]
+
+    class ReqB(BaseModel):
+        b: Annotated[int, ProtoField(1)]
+
+    app_a = FastGRPC(name="SvcA", proto="same.proto")
+    app_b = FastGRPC(name="SvcB", proto="same.proto")
+
+    @app_a.unary_unary()
+    async def call_a(req: ReqA) -> ReqA:
+        return ReqA(a=f"A:{req.a}")
+
+    @app_b.unary_unary()
+    async def call_b(req: ReqB) -> ReqB:
+        return ReqB(b=req.b + 1)
+
+    cfg = ServerConfig(host="127.0.0.1", port=0, reflection_enable=False)
+    async with ServerRunner(app_a, cfg) as ra, ServerRunner(app_b, cfg) as rb:
+        desc_a = ra.bound_services[0].service_descriptor
+        desc_b = rb.bound_services[0].service_descriptor
+        assert desc_a is not None and desc_b is not None
+        req_a_cls = message_factory.GetMessageClass(desc_a.methods_by_name["CallA"].input_type)
+        req_b_cls = message_factory.GetMessageClass(desc_b.methods_by_name["CallB"].input_type)
+
+        async with (
+            grpc.aio.insecure_channel(f"127.0.0.1:{ra.bound_port}") as ch_a,
+            grpc.aio.insecure_channel(f"127.0.0.1:{rb.bound_port}") as ch_b,
+        ):
+            res_a = await ch_a.unary_unary(
+                f"/{desc_a.full_name}/CallA",
+                request_serializer=req_a_cls.SerializeToString,
+                response_deserializer=req_a_cls.FromString,
+            )(req_a_cls(a="hi"))
+            res_b = await ch_b.unary_unary(
+                f"/{desc_b.full_name}/CallB",
+                request_serializer=req_b_cls.SerializeToString,
+                response_deserializer=req_b_cls.FromString,
+            )(req_b_cls(b=41))
+            assert res_a.a == "A:hi"
+            assert res_b.b == 42
+
+    # Part B: Mixed server (in-memory Service with Timestamp WKT + Pb2Service + Health + Reflection)
+    pb2_dir = tmp_path / "pb2_prebuilt"
+    pb2_dir.mkdir()
+    ext_proto = pb2_dir / "ext_prebuilt.proto"
+    ext_proto.write_text(
+        'syntax = "proto3";\n'
+        "package extpkg;\n"
+        "message ExtMsg { string val = 1; }\n"
+        "service ExtSvc { rpc Ping(ExtMsg) returns (ExtMsg); }\n"
+    )
+    protoc_compile(ext_proto, python_out=pb2_dir, grpc_python_out=pb2_dir)
+    ext_pb2, ext_pb2_grpc = import_proto_file(ext_proto)
+
+    class ExtModel(BaseModel):
+        val: str
+
+    pb2_srv = Pb2Service("ExtSvc", ext_pb2, ext_pb2_grpc)
+
+    @pb2_srv.unary_unary()
+    async def ping(req: ExtModel) -> ExtModel:
+        return ExtModel(val=f"ext:{req.val}")
+
+    class TimedReq(BaseModel):
+        when: Annotated[Timestamp, ProtoField(1)]
+
+    mixed_app = FastGRPC(name="InMemTimedSvc", proto="inmem_timed.proto")
+
+    @mixed_app.unary_unary()
+    async def echo_time(req: TimedReq) -> TimedReq:
+        return req
+
+    mixed_app.add_service(pb2_srv)
+
+    mixed_cfg = ServerConfig(
+        host="127.0.0.1", port=0, health_check=True, reflection_enable=True
+    )
+    async with ServerRunner(mixed_app, mixed_cfg) as runner:
+        async with grpc.aio.insecure_channel(
+            f"127.0.0.1:{runner.bound_port}"
+        ) as channel:
+            refl_stub = reflection_pb2_grpc.ServerReflectionStub(channel)
+
+            async def _query(req: reflection_pb2.ServerReflectionRequest):
+                responses = [
+                    resp async for resp in refl_stub.ServerReflectionInfo(iter([req]))
+                ]
+                assert len(responses) == 1
+                return responses[0]
+
+            list_resp = await _query(
+                reflection_pb2.ServerReflectionRequest(list_services="")
+            )
+            listed = [s.name for s in list_resp.list_services_response.service]
+            assert "inmem_timed.InMemTimedSvc" in listed
+            assert "extpkg.ExtSvc" in listed
+            assert "grpc.health.v1.Health" in listed
+
+            for sym in (
+                "inmem_timed.InMemTimedSvc",
+                "google.protobuf.Timestamp",
+                "extpkg.ExtSvc",
+                "grpc.health.v1.Health",
+            ):
+                sym_resp = await _query(
+                    reflection_pb2.ServerReflectionRequest(file_containing_symbol=sym)
+                )
+                assert sym_resp.HasField("file_descriptor_response"), (
+                    f"Reflection lookup failed for {sym}: {sym_resp}"
+                )
+                assert len(sym_resp.file_descriptor_response.file_descriptor_proto) >= 1
