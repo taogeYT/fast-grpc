@@ -3,22 +3,21 @@ import datetime
 import typing
 from enum import IntEnum
 from pathlib import Path
-from typing import Annotated, Any, Sequence, Type
+from typing import Annotated, Any, Sequence, Type, get_args, get_origin
 
 import grpc
-from jinja2 import Template
-from pydantic import BaseModel, Field
-from typing_extensions import get_args, get_origin
-
-from fast_grpc.service import MethodMode, Service
-from fast_grpc.types import PYTHON_TO_PROTOBUF_TYPES, Empty, ProtoTag
-from fast_grpc.utils import camel_to_snake, protoc_compile
 from google.protobuf.descriptor import (
     Descriptor,
     EnumDescriptor,
     FieldDescriptor,
     ServiceDescriptor,
 )
+from jinja2 import Template
+from pydantic import BaseModel, Field
+
+from fast_grpc.service import MethodMode, Service
+from fast_grpc.types import PYTHON_TO_PROTOBUF_TYPES, Empty, ProtoTag
+from fast_grpc.utils import camel_to_snake, protoc_compile
 
 _base_types = {
     bytes: "bytes",
@@ -192,12 +191,12 @@ def generate_type_name(type_: type) -> str:
 
 
 class ProtoBuilder:
-    def __init__(self, package: str, type_mapping=None):
+    def __init__(self, package: str, type_mapping: dict[type, ProtoTag] | None = None):
         self._proto_define = ProtoDefine(
             package=package, services=[], messages={}, enums={}
         )
-        self._services = []
-        self._type_mapping = PYTHON_TO_PROTOBUF_TYPES
+        self._services: list[Service] = []
+        self._type_mapping = dict(PYTHON_TO_PROTOBUF_TYPES)
         if type_mapping:
             self._type_mapping.update(type_mapping)
 

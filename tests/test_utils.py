@@ -2,7 +2,6 @@ import inspect
 from unittest.mock import Mock, patch
 
 from fast_grpc.utils import (
-    await_sync_function,
     camel_to_snake,
     get_param_annotation_model,
     get_project_root_path,
@@ -177,5 +176,42 @@ class TestGetParamAnnotationModel:
         assert result is None
 
 
-# Note: await_sync_function is not tested because it has a known bug
-# (passes tuple instead of callable to context.run). Fix TBD separately.
+def test_await_sync_function_removed():
+    import fast_grpc.utils as utils_mod
+
+    assert not hasattr(utils_mod, "await_sync_function")
+
+
+def test_get_param_annotation_model_non_generic_streaming_returns_none():
+    assert get_param_annotation_model(str, is_streaming=True) is None
+
+
+def test_get_typed_signature_stringified_annotated_and_unresolvable_ref():
+    from typing import Annotated, get_args, get_origin
+    from fast_grpc.types import ProtoTag
+
+    ns = {"Annotated": Annotated, "ProtoTag": ProtoTag}
+    exec(
+        "def fn(a: 'Annotated[int, ProtoTag(\"uint32\")]', b: 'NonExistentType') -> 'str': ...",
+        ns,
+    )
+    sig = get_typed_signature(ns["fn"])
+    params = list(sig.parameters.values())
+    assert get_origin(params[0].annotation) is Annotated
+    args = get_args(params[0].annotation)
+    assert args[0] is int
+    assert isinstance(args[1], ProtoTag)
+    assert args[1].name == "uint32"
+    assert params[1].annotation == "NonExistentType"
+    assert sig.return_annotation is str
+
+
+def test_import_proto_file_module_names_without_py_suffix(tmp_path):
+    from fast_grpc.utils import import_proto_file
+
+    proto = tmp_path / "sample.proto"
+    (tmp_path / "sample_pb2.py").write_text("X = 1\n")
+    (tmp_path / "sample_pb2_grpc.py").write_text("Y = 2\n")
+    pb2, pb2_grpc = import_proto_file(proto)
+    assert pb2.__name__ == "sample_pb2"
+    assert pb2_grpc.__name__ == "sample_pb2_grpc"

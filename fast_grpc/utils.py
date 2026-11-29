@@ -1,7 +1,4 @@
 # -*- coding: utf-8 -*-
-import asyncio
-import contextvars
-import functools
 import importlib.util
 import inspect
 import os
@@ -16,18 +13,16 @@ from typing import (
     AsyncIterator,
     Callable,
     Dict,
-    ForwardRef,
     Optional,
     Sequence,
     get_args,
     get_origin,
+    get_type_hints,
 )
-
-from logzero import logger
-from pydantic._internal._typing_extra import eval_type_lenient
 
 from google.protobuf.json_format import Parse, ParseDict
 from google.protobuf.text_format import MessageToString
+from logzero import logger
 
 
 def import_string(dotted_path):
@@ -93,17 +88,6 @@ def snake_to_camel(name):
     return camel_name
 
 
-def await_sync_function(func):
-    @functools.wraps(func)
-    async def wrapper(*args, **kwargs):
-        loop = asyncio.get_event_loop()
-        context = contextvars.copy_context()
-        args = (functools.partial(func, *args, **kwargs),)
-        return await loop.run_in_executor(None, context.run, args)
-
-    return wrapper
-
-
 def load_model_from_file_location(name, path):
     spec = importlib.util.spec_from_file_location(name, path)
     proto_module = importlib.util.module_from_spec(spec)
@@ -132,9 +116,9 @@ def import_proto_file(proto_path: Path):
         raise FileNotFoundError(f"生成的 pb2 文件 {pb2_grpc_file_path} 不存在。")
 
     # 动态加载模块
-    _pb2 = load_model_from_file_location(f"{base_name}_pb2.py", pb2_file_path)
+    _pb2 = load_model_from_file_location(f"{base_name}_pb2", pb2_file_path)
     _pb2_grpc = load_model_from_file_location(
-        f"{base_name}_pb2_grpc.py", pb2_grpc_file_path
+        f"{base_name}_pb2_grpc", pb2_grpc_file_path
     )
 
     return _pb2, _pb2_grpc
@@ -164,42 +148,58 @@ def pydantic_to_message(schema, message_cls):
     return ParseDict(schema.model_dump(), message_cls(), ignore_unknown_fields=True)
 
 
-def get_param_annotation_model(annotation, is_streaming=False):
+def get_param_annotation_model(annotation: Any, is_streaming: bool = False) -> Any:
     if annotation is inspect.Signature.empty:
         return None
     if not is_streaming:
         return annotation
     origin_type = get_origin(annotation)
-    args = get_args(annotation)
-    if not issubclass(origin_type, AsyncIterable):
+    if (
+        origin_type is None
+        or not isinstance(origin_type, type)
+        or not issubclass(origin_type, AsyncIterable)
+    ):
         return None
+    args = get_args(annotation)
     return args[0] if args else None
 
 
 def get_typed_annotation(annotation: Any, _globals: Dict[str, Any]) -> Any:
     if isinstance(annotation, str):
-        annotation = ForwardRef(annotation)
-        annotation = eval_type_lenient(annotation, _globals, _globals)
+        try:
+            return eval(annotation, _globals, _globals)
+        except Exception:
+            return annotation
     return annotation
 
 
 def get_typed_signature(call: Callable[..., Any]) -> inspect.Signature:
     signature = inspect.signature(call)
     _globals = getattr(call, "__globals__", {})
+    try:
+        hints = get_type_hints(call, include_extras=True)
+    except (NameError, TypeError, AttributeError):
+        hints = None
+
     typed_params = [
         inspect.Parameter(
             name=param.name,
             kind=param.kind,
             default=param.default,
-            annotation=get_typed_annotation(param.annotation, _globals),
+            annotation=(
+                hints[param.name]
+                if hints is not None and param.name in hints
+                else get_typed_annotation(param.annotation, _globals)
+            ),
         )
         for param in signature.parameters.values()
     ]
-    typed_signature = inspect.Signature(
-        typed_params,
-        return_annotation=get_typed_annotation(signature.return_annotation, _globals),
+    return_annotation = (
+        hints["return"]
+        if hints is not None and "return" in hints
+        else get_typed_annotation(signature.return_annotation, _globals)
     )
-    return typed_signature
+    return inspect.Signature(typed_params, return_annotation=return_annotation)
 
 
 def protoc_compile(

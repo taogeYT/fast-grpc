@@ -96,16 +96,14 @@ class TestProtoBuilderGetTypeName:
         result = self.builder._get_type_name(MyType)
         assert result == "uint32"
 
-    def test_custom_type_mapping(self):
+    def test_custom_type_mapping_does_not_mutate_global(self):
         from fast_grpc.types import PYTHON_TO_PROTOBUF_TYPES
-        original_str_tag = PYTHON_TO_PROTOBUF_TYPES.get(str)
-        try:
-            builder = ProtoBuilder("test", type_mapping={str: ProtoTag("custom_string")})
-            assert builder._get_type_name(str) == "custom_string"
-        finally:
-            # Restore original mapping (ProtoBuilder.__init__ mutates the global dict)
-            if original_str_tag:
-                PYTHON_TO_PROTOBUF_TYPES[str] = original_str_tag
+
+        builder = ProtoBuilder("test", type_mapping={str: ProtoTag("custom_string")})
+        assert builder._get_type_name(str) == "custom_string"
+        assert PYTHON_TO_PROTOBUF_TYPES[str].name == "string"
+        fresh = ProtoBuilder("other")
+        assert fresh._get_type_name(str) == "string"
 
     def test_string_literal_passthrough(self):
         assert self.builder._get_type_name("int64") == "int64"
