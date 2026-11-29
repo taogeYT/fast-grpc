@@ -181,3 +181,59 @@ async def test_additional_servicer_context_delegations(
     mock_grpc_context.set_trailing_metadata.assert_called_once_with([("t", "v")])
     mock_grpc_context.add_done_callback.assert_called_once_with(cb)
     mock_grpc_context.set_compression.assert_called_once_with(grpc.Compression.Gzip)
+
+
+async def test_service_context_state_streaming_and_status_tracking(mock_grpc_context):
+    class FakeAbortError(BaseException):
+        pass
+
+    mock_grpc_context.abort = AsyncMock(side_effect=FakeAbortError())
+    md = Mock(
+        input_type=wrappers_pb2.StringValue.DESCRIPTOR,
+        output_type=wrappers_pb2.StringValue.DESCRIPTOR,
+    )
+    md.name = "Watch"
+    md.containing_service = Mock(full_name="pkg.Events")
+    method = Mock(name="Watch", is_response_iterable=True, is_request_iterable=False)
+    method.name = "Watch"
+
+    ctx = ServiceContext(mock_grpc_context, method, md)
+    assert ctx.status_code == grpc.StatusCode.OK
+    assert ctx.status_details == ""
+    assert ctx.is_server_streaming is True
+    assert ctx.is_client_streaming is False
+    assert ctx.full_method_name == "/pkg.Events/Watch"
+    ctx.state.user = "alice"
+    assert ctx.state.user == "alice"
+
+    ctx.set_code(grpc.StatusCode.PERMISSION_DENIED)
+    ctx.set_details("denied")
+    assert ctx.status_code == grpc.StatusCode.PERMISSION_DENIED
+    assert ctx.status_details == "denied"
+
+    with pytest.raises(FakeAbortError):
+        await ctx.abort(grpc.StatusCode.NOT_FOUND, "missing")
+    assert ctx.status_code == grpc.StatusCode.NOT_FOUND
+    assert ctx.status_details == "missing"
+
+
+async def test_service_context_full_method_name_fallback_and_record_status(
+    mock_grpc_context,
+):
+    md = Mock(
+        input_type=wrappers_pb2.StringValue.DESCRIPTOR,
+        output_type=wrappers_pb2.StringValue.DESCRIPTOR,
+    )
+    method = Mock(is_response_iterable=False, is_request_iterable=True)
+    method.name = "Upload"
+
+    ctx = ServiceContext(mock_grpc_context, method, md)
+    assert ctx.is_server_streaming is False
+    assert ctx.is_client_streaming is True
+    assert ctx.full_method_name == "/Upload"
+
+    ctx._record_status(grpc.StatusCode.CANCELLED, "Client cancelled")
+    assert ctx.status_code == grpc.StatusCode.CANCELLED
+    assert ctx.status_details == "Client cancelled"
+    mock_grpc_context.set_code.assert_not_called()
+    mock_grpc_context.set_details.assert_not_called()
