@@ -1,31 +1,42 @@
 # -*- coding: utf-8 -*-
 import asyncio
-import signal
 from pathlib import Path
-from typing import Callable, Optional, Type
+from types import SimpleNamespace
+from typing import (
+    Any,
+    AsyncContextManager,
+    AsyncIterator,
+    Callable,
+    Optional,
+    Sequence,
+    Type,
+    TypeVar,
+)
 
 import grpc
 from grpc.aio import Server
-from grpc.aio._typing import ChannelArgumentType  # noqa
 from grpc_reflection.v1alpha import reflection
 from logzero import logger
 from pydantic import BaseModel
 
+from fast_grpc.health import HealthManager
 from fast_grpc.middleware import ServerErrorMiddleware, ServerStreamingErrorMiddleware
 from fast_grpc.proto import ProtoBuilder
+from fast_grpc.server import ServerConfig, ServerRunner
 from fast_grpc.service import (
     BaseService,
+    BoundService,
     Service,
-    StreamStreamMethod,
-    StreamUnaryMethod,
-    UnaryStreamMethod,
-    UnaryUnaryMethod,
+    _validate_timeout,
 )
 from fast_grpc.types import ProtoTag
 from fast_grpc.utils import protoc_compile
 
+T = TypeVar("T")
+R = TypeVar("R")
 
-class FastGRPC(object):
+
+class FastGRPC:
     """
     `FastGRPC` app class, the main entrypoint to use FastGRPC.
 
@@ -48,31 +59,36 @@ class FastGRPC(object):
         compile_proto: bool = True,
         generate_mypy: bool = False,
         timeout: Optional[float] = None,
+        lifespan: Optional[Callable[["FastGRPC"], AsyncContextManager[Any]]] = None,
     ):
         """
         Args:
             name: default grpc service name.
             proto: grpc proto file path.
-            auto_gen_proto: Whether to automatically generate proto file or not. if not, the proto file will be defined by yourself.
+            auto_gen_proto: Whether to automatically generate proto file or not.
             type_mapping: custom type mapping.
             compile_proto: Whether to compile proto file or not.
             generate_mypy: Whether to generate mypy stubs or not.
             timeout: default timeout in seconds for all methods (can be overridden per-service and per-method).
+            lifespan: optional async context manager factory called with the app on server start/stop.
         """
-        self.service = Service(name=name, proto=proto, timeout=timeout)
-        self._services: dict[str, Service] = {f"{proto}:{name}": self.service}
+        _validate_timeout(timeout)
+        self.service = Service(name=name, proto=proto, timeout=None)
+        self._services: dict[str, BaseService] = {self.service.full_name: self.service}
         self._auto_gen_proto = auto_gen_proto
-        self._middlewares: list[Callable] = [ServerErrorMiddleware()]
-        self._server_streaming_middlewares: list[Callable] = [
+        self._middlewares: list[Callable[..., Any]] = [ServerErrorMiddleware()]
+        self._server_streaming_middlewares: list[Callable[..., Any]] = [
             ServerStreamingErrorMiddleware()
         ]
         self._type_mapping = type_mapping
         self._compile_proto = compile_proto
         self._generate_mypy = generate_mypy
         self._timeout = timeout
+        self.lifespan = lifespan
+        self.state = SimpleNamespace()
 
     def setup(self) -> None:
-        builders = {}
+        builders: dict[Path, ProtoBuilder] = {}
         for service in self._services.values():
             if not service.methods or not isinstance(service, Service):
                 continue
@@ -92,14 +108,18 @@ class FastGRPC(object):
             if self._compile_proto:
                 protoc_compile(proto, generate_mypy=self._generate_mypy)
 
-    def add_middleware(self, middleware: Callable, is_server_streaming=False) -> None:
+    def add_middleware(
+        self, middleware: Callable[..., Any], is_server_streaming: bool = False
+    ) -> None:
         if is_server_streaming:
             self._server_streaming_middlewares.append(middleware)
         else:
             self._middlewares.append(middleware)
 
-    def middleware(self, is_server_streaming=False):
-        def decorator(func: Callable) -> Callable:
+    def middleware(
+        self, is_server_streaming: bool = False
+    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
             self.add_middleware(func, is_server_streaming)
             return func
 
@@ -113,20 +133,14 @@ class FastGRPC(object):
         response_model: Optional[Type[BaseModel]] = None,
         description: str = "",
         timeout: Optional[float] = None,
-    ):
-        def decorator(endpoint: Callable) -> Callable:
-            self.service.add_method(
-                name=name,
-                endpoint=endpoint,
-                method_class=UnaryUnaryMethod,
-                request_model=request_model,
-                response_model=response_model,
-                description=description,
-                timeout=timeout,
-            )
-            return endpoint
-
-        return decorator
+    ) -> Callable[[Callable[[T], R]], Callable[[T], R]]:
+        return self.service.unary_unary(
+            name=name,
+            request_model=request_model,
+            response_model=response_model,
+            description=description,
+            timeout=timeout,
+        )
 
     def unary_stream(
         self,
@@ -136,20 +150,14 @@ class FastGRPC(object):
         response_model: Optional[Type[BaseModel]] = None,
         description: str = "",
         timeout: Optional[float] = None,
-    ):
-        def decorator(endpoint: Callable) -> Callable:
-            self.service.add_method(
-                name=name,
-                endpoint=endpoint,
-                method_class=UnaryStreamMethod,
-                request_model=request_model,
-                response_model=response_model,
-                description=description,
-                timeout=timeout,
-            )
-            return endpoint
-
-        return decorator
+    ) -> Callable[[Callable[[T], AsyncIterator[R]]], Callable[[T], AsyncIterator[R]]]:
+        return self.service.unary_stream(
+            name=name,
+            request_model=request_model,
+            response_model=response_model,
+            description=description,
+            timeout=timeout,
+        )
 
     def stream_unary(
         self,
@@ -159,20 +167,14 @@ class FastGRPC(object):
         response_model: Optional[Type[BaseModel]] = None,
         description: str = "",
         timeout: Optional[float] = None,
-    ):
-        def decorator(endpoint: Callable) -> Callable:
-            self.service.add_method(
-                name=name,
-                endpoint=endpoint,
-                method_class=StreamUnaryMethod,
-                request_model=request_model,
-                response_model=response_model,
-                description=description,
-                timeout=timeout,
-            )
-            return endpoint
-
-        return decorator
+    ) -> Callable[[Callable[[AsyncIterator[T]], R]], Callable[[AsyncIterator[T]], R]]:
+        return self.service.stream_unary(
+            name=name,
+            request_model=request_model,
+            response_model=response_model,
+            description=description,
+            timeout=timeout,
+        )
 
     def stream_stream(
         self,
@@ -182,161 +184,191 @@ class FastGRPC(object):
         response_model: Optional[Type[BaseModel]] = None,
         description: str = "",
         timeout: Optional[float] = None,
-    ):
-        def decorator(endpoint: Callable) -> Callable:
-            self.service.add_method(
-                name=name,
-                endpoint=endpoint,
-                method_class=StreamStreamMethod,
-                request_model=request_model,
-                response_model=response_model,
-                description=description,
-                timeout=timeout,
-            )
-            return endpoint
-
-        return decorator
+    ) -> Callable[
+        [Callable[[AsyncIterator[T]], AsyncIterator[R]]],
+        Callable[[AsyncIterator[T]], AsyncIterator[R]],
+    ]:
+        return self.service.stream_stream(
+            name=name,
+            request_model=request_model,
+            response_model=response_model,
+            description=description,
+            timeout=timeout,
+        )
 
     def run(
         self,
-        host: str = "127.0.0.1",
-        port: int = 50051,
+        host: str | None = None,
+        port: int | None = None,
         server: Optional[Server] = None,
         reflection_enable: bool = True,
         health_check: bool = False,
-        ssl_certificate_chain: Optional[str] = None,
-        ssl_private_key: Optional[str] = None,
-        ca_certificate: Optional[str] = None,
-        graceful_timeout: Optional[float] = None,
+        health_manager: HealthManager | None = None,
+        ssl_certificate_chain: str | Path | None = None,
+        ssl_private_key: str | Path | None = None,
+        ca_certificate: str | Path | None = None,
+        graceful_timeout: float | None = None,
+        graceful_drain_delay: float = 0.0,
+        options: Sequence[tuple[str, Any]] | None = None,
+        interceptors: Sequence[grpc.aio.ServerInterceptor] | None = None,
+        maximum_concurrent_rpcs: int | None = None,
+        compression: grpc.Compression | None = None,
+        *,
+        config: ServerConfig | None = None,
     ) -> None:
-        loop = asyncio.get_event_loop()
-        loop.run_until_complete(
+        asyncio.run(
             self.run_async(
                 host=host,
                 port=port,
                 server=server,
                 reflection_enable=reflection_enable,
                 health_check=health_check,
+                health_manager=health_manager,
                 ssl_certificate_chain=ssl_certificate_chain,
                 ssl_private_key=ssl_private_key,
                 ca_certificate=ca_certificate,
                 graceful_timeout=graceful_timeout,
+                graceful_drain_delay=graceful_drain_delay,
+                options=options,
+                interceptors=interceptors,
+                maximum_concurrent_rpcs=maximum_concurrent_rpcs,
+                compression=compression,
+                config=config,
             )
         )
-        loop.close()
 
     async def run_async(
         self,
-        host: str = "127.0.0.1",
-        port: int = 50051,
+        host: str | None = None,
+        port: int | None = None,
         server: Optional[Server] = None,
         reflection_enable: bool = True,
         health_check: bool = False,
-        ssl_certificate_chain: Optional[str] = None,
-        ssl_private_key: Optional[str] = None,
-        ca_certificate: Optional[str] = None,
-        graceful_timeout: Optional[float] = None,
+        health_manager: HealthManager | None = None,
+        ssl_certificate_chain: str | Path | None = None,
+        ssl_private_key: str | Path | None = None,
+        ca_certificate: str | Path | None = None,
+        graceful_timeout: float | None = None,
+        graceful_drain_delay: float = 0.0,
+        options: Sequence[tuple[str, Any]] | None = None,
+        interceptors: Sequence[grpc.aio.ServerInterceptor] | None = None,
+        maximum_concurrent_rpcs: int | None = None,
+        compression: grpc.Compression | None = None,
+        *,
+        config: ServerConfig | None = None,
     ) -> None:
-        server = grpc.aio.server() if not server else server
-
-        if ssl_certificate_chain and ssl_private_key:
-            if not ssl_certificate_chain or not ssl_private_key:
+        if config is not None:
+            has_shortcut = any(
+                val is not None
+                for val in (
+                    host,
+                    port,
+                    health_manager,
+                    ssl_certificate_chain,
+                    ssl_private_key,
+                    ca_certificate,
+                    graceful_timeout,
+                    options,
+                    interceptors,
+                    maximum_concurrent_rpcs,
+                    compression,
+                )
+            ) or (
+                reflection_enable is not True
+                or health_check is not False
+                or graceful_drain_delay != 0.0
+            )
+            if has_shortcut:
                 raise ValueError(
-                    "Both ssl_certificate_chain and ssl_private_key must be provided for TLS"
+                    "Cannot combine 'config' with individual server keyword arguments"
                 )
-            with open(ssl_certificate_chain, "rb") as f:
-                cert_chain = f.read()
-            with open(ssl_private_key, "rb") as f:
-                private_key = f.read()
-            root_certificates = None
-            require_client_auth = False
-            if ca_certificate:
-                with open(ca_certificate, "rb") as f:
-                    root_certificates = f.read()
-                require_client_auth = True
-            credentials = grpc.ssl_server_credentials(
-                [(private_key, cert_chain)],
-                root_certificates=root_certificates,
-                require_client_auth=require_client_auth,
-            )
-            server.add_secure_port(f"{host}:{port}", credentials)
-        elif bool(ssl_certificate_chain) != bool(ssl_private_key):
-            raise ValueError(
-                "Both ssl_certificate_chain and ssl_private_key must be provided together"
-            )
+            resolved_config = config
         else:
-            server.add_insecure_port(f"{host}:{port}")
+            resolved_host: str | None
+            resolved_port: int | None
+            if server is None:
+                resolved_host = "127.0.0.1" if host is None else host
+                resolved_port = 50051 if port is None else port
+            else:
+                resolved_host = host
+                resolved_port = port
+            resolved_config = ServerConfig(
+                host=resolved_host,
+                port=resolved_port,
+                ssl_certificate_chain=ssl_certificate_chain,
+                ssl_private_key=ssl_private_key,
+                ca_certificate=ca_certificate,
+                reflection_enable=reflection_enable,
+                health_check=health_check,
+                health_manager=health_manager,
+                graceful_timeout=graceful_timeout,
+                graceful_drain_delay=graceful_drain_delay,
+                options=options,
+                interceptors=interceptors,
+                maximum_concurrent_rpcs=maximum_concurrent_rpcs,
+                compression=compression,
+            )
 
-        self.add_to_server(server)
-        if reflection_enable:
-            self.enable_server_reflection(server)
-        if health_check:
-            try:
-                from grpc_health.v1 import health_pb2, health_pb2_grpc
-            except ImportError:
-                raise ImportError(
-                    "health_check=True requires grpcio-health-checking. "
-                    "Install it with: pip install grpcio-health-checking"
-                )
-            health_servicer = health_pb2_grpc.HealthServicer()
-            health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)
-            for svc in self._services.values():
-                if svc.grpc_servicer:
-                    health_servicer.set(
-                        svc.get_pb_full_name(),
-                        health_pb2.HealthCheckResponse.SERVING,
-                    )
-        await server.start()
-        logger.info(f"Running grpc on {host}:{port}")
-
-        if graceful_timeout is not None:
-            stop_event = asyncio.Event()
-
-            def _signal_handler():
-                logger.info("Shutting down gracefully...")
-                stop_event.set()
-
-            loop = asyncio.get_event_loop()
-            for sig in (signal.SIGTERM, signal.SIGINT):
-                try:
-                    loop.add_signal_handler(sig, _signal_handler)
-                except NotImplementedError:
-                    logger.warning(
-                        f"Signal handler for {sig.name} not supported on this platform"
-                    )
-
-            await stop_event.wait()
-            await server.stop(graceful_timeout)
-            logger.info("Server stopped gracefully")
-        else:
-            await server.wait_for_termination()
+        await ServerRunner(self, resolved_config, server=server).serve()
 
     def add_service(self, service: BaseService) -> None:
-        if isinstance(service, Service):
-            if not service.proto:
-                service.proto = self.service.proto
-        if service.full_name not in self._services:
-            self._services[service.full_name] = service.copy()
-        self._services[service.full_name].methods.update(service.methods)
-
-    def add_to_server(self, server: Server):
-        self.setup()
-        # Resolve timeouts: method > service > global
-        for svc in self._services.values():
-            svc_timeout = getattr(svc, 'timeout', None)
-            for method in svc.methods.values():
-                if method.timeout is None:
-                    method.timeout = svc_timeout or self._timeout
-        for service in self._services.values():
-            service.add_to_server(
-                server, self._middlewares, self._server_streaming_middlewares
+        if isinstance(service, Service) and not service.proto:
+            copied: BaseService = Service(
+                name=service.name,
+                proto=self.service.proto,
+                timeout=service.timeout,
             )
+        else:
+            copied = service.copy()
 
-    def enable_server_reflection(self, server: Server):
-        service_names = [
-            service.get_pb_full_name()
-            for service in self._services.values()
-            if service.grpc_servicer
-        ]
+        key = copied.full_name
+        if key not in self._services:
+            self._services[key] = copied
+            self._services[key].methods.update(service.methods)
+            return
+
+        existing = self._services[key]
+        if existing.timeout is None and service.timeout is not None:
+            existing.timeout = service.timeout
+        elif (
+            existing.timeout is not None
+            and service.timeout is not None
+            and existing.timeout != service.timeout
+        ):
+            raise ValueError(
+                f"Conflicting timeout for service '{key}': {existing.timeout} vs {service.timeout}"
+            )
+        existing.methods.update(service.methods)
+
+    def add_to_server(self, server: Server) -> list[BoundService]:
+        self.setup()
+        bound: list[BoundService] = []
+        for service in self._services.values():
+            result = service.bind_to_server(
+                server,
+                self._middlewares,
+                self._server_streaming_middlewares,
+                default_timeout=self._timeout,
+            )
+            if result is not None:
+                bound.append(result)
+        return bound
+
+    def enable_server_reflection(
+        self,
+        server: Server,
+        bound_services: Sequence[BoundService] | None = None,
+        extra_service_names: Sequence[str] = (),
+    ) -> None:
+        if bound_services is not None:
+            service_names = [bs.pb_full_name for bs in bound_services]
+        else:
+            service_names = [
+                service.get_pb_full_name()
+                for service in self._services.values()
+                if service.methods
+            ]
+        service_names.extend(extra_service_names)
         service_names.append(reflection.SERVICE_NAME)
-        reflection.enable_server_reflection(service_names, server)
+        deduped = list(dict.fromkeys(service_names))
+        reflection.enable_server_reflection(deduped, server)
