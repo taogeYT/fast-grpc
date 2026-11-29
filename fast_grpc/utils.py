@@ -20,9 +20,15 @@ from typing import (
     get_type_hints,
 )
 
-from google.protobuf.json_format import Parse, ParseDict
+from google.protobuf.json_format import Parse
 from google.protobuf.text_format import MessageToString
 from logzero import logger
+
+from fast_grpc.codec import (
+    dict_to_message,
+    message_to_pydantic,
+    pydantic_to_message,
+)
 
 
 def import_string(dotted_path):
@@ -139,24 +145,10 @@ def json_to_message(data, message_cls):
     return Parse(data, message_cls(), ignore_unknown_fields=True)
 
 
-def dict_to_message(data, message_cls):
-    return ParseDict(data, message_cls(), ignore_unknown_fields=True)
-
-
 def message_to_str(message_or_iterator) -> str:
     if isinstance(message_or_iterator, AsyncIterator):
         return "<StreamingMessage(...)>"
     return MessageToString(message_or_iterator, as_one_line=True, force_colon=True)
-
-
-def message_to_pydantic(message, pydantic_model):
-    """Convert protobuf message to pydantic model"""
-    return pydantic_model.model_validate(message, from_attributes=True)
-
-
-def pydantic_to_message(schema, message_cls):
-    """Convert pydantic model to protobuf message via dict (avoids JSON precision loss)"""
-    return ParseDict(schema.model_dump(), message_cls(), ignore_unknown_fields=True)
 
 
 def get_param_annotation_model(annotation: Any, is_streaming: bool = False) -> Any:
