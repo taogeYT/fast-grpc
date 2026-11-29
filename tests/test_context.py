@@ -2,6 +2,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import grpc
 import pytest
+from google.protobuf import wrappers_pb2
 
 from fast_grpc.context import ServiceContext
 
@@ -18,8 +19,8 @@ def mock_grpc_context():
 @pytest.fixture
 def service_context(mock_grpc_context):
     method_descriptor = Mock()
-    method_descriptor.input_type._concrete_class = Mock()
-    method_descriptor.output_type._concrete_class = Mock()
+    method_descriptor.input_type = wrappers_pb2.StringValue.DESCRIPTOR
+    method_descriptor.output_type = wrappers_pb2.Int32Value.DESCRIPTOR
 
     return ServiceContext(
         grpc_context=mock_grpc_context,
@@ -98,15 +99,15 @@ async def test_metadata_caching(service_context, mock_grpc_context):
     mock_grpc_context.invocation_metadata.assert_called_once()
 
 
-@patch("time.time")
-async def test_elapsed_time_accuracy(mock_time):
-    # Test that elapsed_time calculates correctly using mocked time
-    mock_time.return_value = 1000.0  # Start at 1000 seconds
+@patch("fast_grpc.context.time.monotonic")
+async def test_elapsed_time_accuracy(mock_monotonic):
+    # Test that elapsed_time calculates correctly using mocked monotonic clock
+    mock_monotonic.return_value = 1000.0  # Start at 1000 seconds
 
     mock_grpc_context = Mock()
     method_descriptor = Mock()
-    method_descriptor.input_type._concrete_class = Mock()
-    method_descriptor.output_type._concrete_class = Mock()
+    method_descriptor.input_type = wrappers_pb2.StringValue.DESCRIPTOR
+    method_descriptor.output_type = wrappers_pb2.Int32Value.DESCRIPTOR
 
     context = ServiceContext(
         grpc_context=mock_grpc_context,
@@ -115,6 +116,68 @@ async def test_elapsed_time_accuracy(mock_time):
     )
 
     # Advance time by 3.5 seconds
-    mock_time.return_value = 1003.5
-    elapsed = context.elapsed_time
-    assert elapsed == 3500  # 3.5 seconds in ms
+    mock_monotonic.return_value = 1003.5
+    assert context.elapsed_seconds == pytest.approx(3.5)
+    assert context.elapsed_time == 3500  # 3.5 seconds in ms
+
+
+async def test_service_context_resolves_classes_via_message_factory(service_context):
+    assert service_context.input_type is wrappers_pb2.StringValue
+    assert service_context.output_type is wrappers_pb2.Int32Value
+
+
+async def test_service_context_stores_timeout(mock_grpc_context):
+    md = Mock(
+        input_type=wrappers_pb2.StringValue.DESCRIPTOR,
+        output_type=wrappers_pb2.StringValue.DESCRIPTOR,
+    )
+    ctx = ServiceContext(mock_grpc_context, Mock(), md, timeout=2.5)
+    assert ctx.timeout == 2.5
+
+
+async def test_metadata_empty_cached_and_defensive_copy(mock_grpc_context):
+    mock_grpc_context.invocation_metadata.return_value = []
+    md = Mock(
+        input_type=wrappers_pb2.StringValue.DESCRIPTOR,
+        output_type=wrappers_pb2.StringValue.DESCRIPTOR,
+    )
+    ctx = ServiceContext(mock_grpc_context, Mock(), md)
+    assert ctx.metadata == {}
+    assert ctx.metadata == {}
+    assert ctx.metadata_all == {}
+    mock_grpc_context.invocation_metadata.assert_called_once()
+
+    mock_grpc_context.invocation_metadata.return_value = [
+        ("x-tag", "a"),
+        ("x-tag", "b"),
+        ("trace-bin", b"\x01\x02"),
+    ]
+    ctx2 = ServiceContext(mock_grpc_context, Mock(), md)
+    assert ctx2.metadata_all == {"x-tag": ["a", "b"], "trace-bin": [b"\x01\x02"]}
+    assert ctx2.metadata == {"x-tag": "b", "trace-bin": b"\x01\x02"}
+    tags = ctx2.get_metadata("x-tag")
+    assert tags == ["a", "b"]
+    tags.append("mutated")
+    assert ctx2.get_metadata("x-tag") == ["a", "b"]
+    assert ctx2.get_metadata("missing") == []
+
+
+async def test_additional_servicer_context_delegations(
+    service_context, mock_grpc_context
+):
+    mock_grpc_context.send_initial_metadata = AsyncMock()
+    mock_grpc_context.cancelled.return_value = False
+    mock_grpc_context.done.return_value = True
+
+    await service_context.send_initial_metadata([("k", "v")])
+    service_context.set_trailing_metadata([("t", "v")])
+    assert service_context.cancelled() is False
+    assert service_context.done() is True
+    cb = Mock()
+    service_context.add_done_callback(cb)
+    service_context.set_compression(grpc.Compression.Gzip)
+
+    mock_grpc_context.send_initial_metadata.assert_awaited_once_with([("k", "v")])
+    mock_grpc_context.set_trailing_metadata.assert_called_once_with([("t", "v")])
+    mock_grpc_context.add_done_callback.assert_called_once_with(cb)
+    mock_grpc_context.set_compression.assert_called_once_with(grpc.Compression.Gzip)

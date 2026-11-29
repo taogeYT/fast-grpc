@@ -2,6 +2,7 @@ from unittest.mock import Mock, AsyncMock
 
 import grpc
 import pytest
+from google.protobuf import wrappers_pb2
 from pydantic import BaseModel
 
 from fast_grpc.context import ServiceContext
@@ -30,8 +31,8 @@ def mock_grpc_context():
 @pytest.fixture
 def mock_service_context(mock_grpc_context):
     method_descriptor = Mock()
-    method_descriptor.input_type._concrete_class = Mock()
-    method_descriptor.output_type._concrete_class = Mock()
+    method_descriptor.input_type = wrappers_pb2.StringValue.DESCRIPTOR
+    method_descriptor.output_type = wrappers_pb2.StringValue.DESCRIPTOR
 
     mock_method = Mock()
     mock_method.name = "test_method"
