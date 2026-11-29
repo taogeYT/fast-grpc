@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import shutil
 import subprocess
 import time
@@ -15,10 +16,12 @@ import pytest
 from google.protobuf import message_factory
 from grpc_health.v1 import health_pb2, health_pb2_grpc
 from grpc_reflection.v1alpha import reflection_pb2, reflection_pb2_grpc
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from fast_grpc import (
+    AccessLogMiddleware,
     FastGRPC,
+    GRPCError,
     Pb2Service,
     ProtoField,
     ServerConfig,
@@ -801,3 +804,438 @@ async def test_e2e_multi_app_same_proto_isolation_and_mixed_reflection(tmp_path:
                     f"Reflection lookup failed for {sym}: {sym_resp}"
                 )
                 assert len(sym_resp.file_descriptor_response.file_descriptor_proto) >= 1
+
+
+async def test_e2e_unified_auth_middleware_protects_all_four_rpc_modes(tmp_path: Path):
+    app = FastGRPC(name="AuthEcho", proto="stage3_auth.proto", access_log=False)
+
+    @app.middleware()
+    async def auth_mw(call_next, request, context: ServiceContext):
+        if context.metadata.get("authorization") != "Bearer secret":
+            raise GRPCError(
+                grpc.StatusCode.UNAUTHENTICATED, "missing or invalid token"
+            )
+        context.state.user = "alice"
+        return await call_next(request, context)
+
+    @app.unary_unary()
+    async def uu(req: EchoReq, ctx: ServiceContext) -> EchoResp:
+        return EchoResp(reply=f"{ctx.state.user}:{req.msg}")
+
+    @app.unary_stream()
+    async def us(req: EchoReq, ctx: ServiceContext) -> AsyncIterator[EchoResp]:
+        for i in range(2):
+            yield EchoResp(reply=f"{ctx.state.user}:{req.msg}:{i}")
+
+    @app.stream_unary()
+    async def su(reqs: AsyncIterator[EchoReq], ctx: ServiceContext) -> EchoResp:
+        msgs = [r.msg async for r in reqs]
+        return EchoResp(reply=f"{ctx.state.user}:{','.join(msgs)}")
+
+    @app.stream_stream()
+    async def ss(
+        reqs: AsyncIterator[EchoReq], ctx: ServiceContext
+    ) -> AsyncIterator[EchoResp]:
+        async for r in reqs:
+            yield EchoResp(reply=f"{ctx.state.user}:{r.msg}")
+
+    cfg = ServerConfig(host="127.0.0.1", port=0, reflection_enable=False)
+    async with ServerRunner(app, cfg) as runner:
+        sd = runner.bound_services[0].service_descriptor
+        assert sd is not None
+        req_cls = message_factory.GetMessageClass(sd.methods_by_name["Uu"].input_type)
+        resp_cls = message_factory.GetMessageClass(sd.methods_by_name["Uu"].output_type)
+        svc_path = f"/{sd.full_name}"
+
+        async with grpc.aio.insecure_channel(
+            f"127.0.0.1:{runner.bound_port}"
+        ) as ch:
+            call_uu = ch.unary_unary(
+                f"{svc_path}/Uu",
+                request_serializer=req_cls.SerializeToString,
+                response_deserializer=resp_cls.FromString,
+            )
+            call_us = ch.unary_stream(
+                f"{svc_path}/Us",
+                request_serializer=req_cls.SerializeToString,
+                response_deserializer=resp_cls.FromString,
+            )
+            call_su = ch.stream_unary(
+                f"{svc_path}/Su",
+                request_serializer=req_cls.SerializeToString,
+                response_deserializer=resp_cls.FromString,
+            )
+            call_ss = ch.stream_stream(
+                f"{svc_path}/Ss",
+                request_serializer=req_cls.SerializeToString,
+                response_deserializer=resp_cls.FromString,
+            )
+
+            # Unauthenticated calls fail with UNAUTHENTICATED across ALL 4 modes
+            with pytest.raises(grpc.aio.AioRpcError) as e1:
+                await call_uu(req_cls(msg="hi"))
+            assert e1.value.code() == grpc.StatusCode.UNAUTHENTICATED
+
+            with pytest.raises(grpc.aio.AioRpcError) as e2:
+                _ = [r async for r in call_us(req_cls(msg="hi"))]
+            assert e2.value.code() == grpc.StatusCode.UNAUTHENTICATED
+
+            with pytest.raises(grpc.aio.AioRpcError) as e3:
+                await call_su(iter([req_cls(msg="hi")]))
+            assert e3.value.code() == grpc.StatusCode.UNAUTHENTICATED
+
+            with pytest.raises(grpc.aio.AioRpcError) as e4:
+                _ = [r async for r in call_ss(iter([req_cls(msg="hi")]))]
+            assert e4.value.code() == grpc.StatusCode.UNAUTHENTICATED
+
+            # Authenticated calls succeed and read context.state.user across ALL 4 modes
+            auth_md = [("authorization", "Bearer secret")]
+            r_uu = await call_uu(req_cls(msg="hi"), metadata=auth_md)
+            assert r_uu.reply == "alice:hi"
+
+            r_us = [r.reply async for r in call_us(req_cls(msg="hi"), metadata=auth_md)]
+            assert r_us == ["alice:hi:0", "alice:hi:1"]
+
+            r_su = await call_su(
+                iter([req_cls(msg="a"), req_cls(msg="b")]), metadata=auth_md
+            )
+            assert r_su.reply == "alice:a,b"
+
+            r_ss = [
+                r.reply
+                async for r in call_ss(
+                    iter([req_cls(msg="x"), req_cls(msg="y")]), metadata=auth_md
+                )
+            ]
+            assert r_ss == ["alice:x", "alice:y"]
+
+
+async def test_e2e_service_scoped_middleware_and_exception_handlers(tmp_path: Path):
+    class DomainError(Exception):
+        pass
+
+    public_svc = Service("PublicSvc", "stage3_scoped.proto")
+
+    @public_svc.unary_unary()
+    async def hello(req: EchoReq) -> EchoResp:
+        return EchoResp(reply=f"pub:{req.msg}")
+
+    admin_svc = Service("AdminSvc", "stage3_scoped.proto")
+
+    @admin_svc.middleware()
+    async def admin_guard(call_next, request, context: ServiceContext):
+        if context.metadata.get("x-admin") != "1":
+            raise GRPCError(grpc.StatusCode.PERMISSION_DENIED, "admin required")
+        return await call_next(request, context)
+
+    @admin_svc.exception_handler(DomainError)
+    async def handle_domain_error(exc: DomainError, context: ServiceContext):
+        return GRPCError(
+            grpc.StatusCode.FAILED_PRECONDITION,
+            f"admin:{exc}",
+            trailing_metadata=[("x-err-code", "E_DOMAIN")],
+        )
+
+    @admin_svc.unary_unary()
+    async def action(req: EchoReq) -> EchoResp:
+        if req.msg == "lock":
+            raise DomainError("locked")
+        return EchoResp(reply=f"admin:{req.msg}")
+
+    app = FastGRPC(name="Main", proto="stage3_scoped.proto", access_log=False)
+    app.add_service(public_svc)
+    app.add_service(admin_svc)
+
+    cfg = ServerConfig(host="127.0.0.1", port=0, reflection_enable=False)
+    async with ServerRunner(app, cfg) as runner:
+        by_name = {
+            bs.service.name: bs.service_descriptor
+            for bs in runner.bound_services
+            if bs.service_descriptor is not None
+        }
+        pub_sd = by_name["PublicSvc"]
+        adm_sd = by_name["AdminSvc"]
+        req_cls = message_factory.GetMessageClass(
+            pub_sd.methods_by_name["Hello"].input_type
+        )
+        resp_cls = message_factory.GetMessageClass(
+            pub_sd.methods_by_name["Hello"].output_type
+        )
+
+        async with grpc.aio.insecure_channel(
+            f"127.0.0.1:{runner.bound_port}"
+        ) as ch:
+            pub_call = ch.unary_unary(
+                f"/{pub_sd.full_name}/Hello",
+                request_serializer=req_cls.SerializeToString,
+                response_deserializer=resp_cls.FromString,
+            )
+            adm_call = ch.unary_unary(
+                f"/{adm_sd.full_name}/Action",
+                request_serializer=req_cls.SerializeToString,
+                response_deserializer=resp_cls.FromString,
+            )
+
+            # PublicSvc succeeds with no headers
+            pub_resp = await pub_call(req_cls(msg="world"))
+            assert pub_resp.reply == "pub:world"
+
+            # AdminSvc rejects missing x-admin header
+            with pytest.raises(grpc.aio.AioRpcError) as err_denied:
+                await adm_call(req_cls(msg="ok"))
+            assert err_denied.value.code() == grpc.StatusCode.PERMISSION_DENIED
+
+            # AdminSvc with x-admin=1 succeeds normally
+            ok_resp = await adm_call(req_cls(msg="ok"), metadata=[("x-admin", "1")])
+            assert ok_resp.reply == "admin:ok"
+
+            # AdminSvc maps DomainError to FAILED_PRECONDITION + trailing metadata
+            with pytest.raises(grpc.aio.AioRpcError) as err_domain:
+                await adm_call(req_cls(msg="lock"), metadata=[("x-admin", "1")])
+            assert err_domain.value.code() == grpc.StatusCode.FAILED_PRECONDITION
+            assert err_domain.value.details() == "admin:locked"
+            assert ("x-err-code", "E_DOMAIN") in list(
+                err_domain.value.trailing_metadata()
+            )
+
+
+async def test_e2e_builtin_error_mappings_and_debug_mode(tmp_path: Path):
+    class AgeReq(BaseModel):
+        age: Annotated[int, Field(ge=0), ProtoField(1)]
+
+    def _build_app(debug: bool) -> FastGRPC:
+        app = FastGRPC(
+            name="ErrSvc",
+            proto=f"stage3_err_{debug}.proto",
+            debug=debug,
+            access_log=False,
+        )
+
+        @app.unary_unary()
+        async def check_age(req: AgeReq) -> EchoResp:
+            return EchoResp(reply=str(req.age))
+
+        @app.stream_unary()
+        async def check_ages(reqs: AsyncIterator[AgeReq]) -> EchoResp:
+            ages = [str(r.age) async for r in reqs]
+            return EchoResp(reply=",".join(ages))
+
+        @app.unary_unary()
+        async def bad_resp(req: EchoReq) -> EchoResp:
+            return {"reply": None}  # type: ignore[return-value]
+
+        @app.unary_unary()
+        async def crash(req: EchoReq) -> EchoResp:
+            raise RuntimeError("db_pass=topsecret")
+
+        @app.unary_stream()
+        async def partial_stream(req: EchoReq) -> AsyncIterator[EchoResp]:
+            yield EchoResp(reply="item1")
+            raise GRPCError(grpc.StatusCode.RESOURCE_EXHAUSTED, "quota")
+
+        return app
+
+    cfg = ServerConfig(host="127.0.0.1", port=0, reflection_enable=False)
+
+    # debug=False
+    async with ServerRunner(_build_app(False), cfg) as runner:
+        sd = runner.bound_services[0].service_descriptor
+        assert sd is not None
+        age_cls = message_factory.GetMessageClass(
+            sd.methods_by_name["CheckAge"].input_type
+        )
+        echo_cls = message_factory.GetMessageClass(
+            sd.methods_by_name["Crash"].input_type
+        )
+        resp_cls = message_factory.GetMessageClass(
+            sd.methods_by_name["Crash"].output_type
+        )
+
+        async with grpc.aio.insecure_channel(
+            f"127.0.0.1:{runner.bound_port}"
+        ) as ch:
+            # 1. Request ValidationError -> INVALID_ARGUMENT on both unary and stream_unary
+            with pytest.raises(grpc.aio.AioRpcError) as e_age:
+                await ch.unary_unary(
+                    f"/{sd.full_name}/CheckAge",
+                    request_serializer=age_cls.SerializeToString,
+                    response_deserializer=resp_cls.FromString,
+                )(age_cls(age=-1))
+            assert e_age.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+
+            with pytest.raises(grpc.aio.AioRpcError) as e_ages:
+                await ch.stream_unary(
+                    f"/{sd.full_name}/CheckAges",
+                    request_serializer=age_cls.SerializeToString,
+                    response_deserializer=resp_cls.FromString,
+                )(iter([age_cls(age=-1)]))
+            assert e_ages.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+
+            # 2. ResponseValidationError -> INTERNAL masked
+            with pytest.raises(grpc.aio.AioRpcError) as e_bad_resp:
+                await ch.unary_unary(
+                    f"/{sd.full_name}/BadResp",
+                    request_serializer=echo_cls.SerializeToString,
+                    response_deserializer=resp_cls.FromString,
+                )(echo_cls(msg="x"))
+            assert e_bad_resp.value.code() == grpc.StatusCode.INTERNAL
+            assert e_bad_resp.value.details() == "Internal server error"
+
+            # 3. Unhandled RuntimeError -> INTERNAL masked when debug=False
+            with pytest.raises(grpc.aio.AioRpcError) as e_crash:
+                await ch.unary_unary(
+                    f"/{sd.full_name}/Crash",
+                    request_serializer=echo_cls.SerializeToString,
+                    response_deserializer=resp_cls.FromString,
+                )(echo_cls(msg="x"))
+            assert e_crash.value.code() == grpc.StatusCode.INTERNAL
+            assert e_crash.value.details() == "Internal server error"
+
+            # 4. Mid-stream GRPCError yields item 1 then aborts with RESOURCE_EXHAUSTED
+            stream_call = ch.unary_stream(
+                f"/{sd.full_name}/PartialStream",
+                request_serializer=echo_cls.SerializeToString,
+                response_deserializer=resp_cls.FromString,
+            )(echo_cls(msg="x"))
+            seen: list[str] = []
+            with pytest.raises(grpc.aio.AioRpcError) as e_stream:
+                async for item in stream_call:
+                    seen.append(item.reply)
+            assert seen == ["item1"]
+            assert e_stream.value.code() == grpc.StatusCode.RESOURCE_EXHAUSTED
+            assert e_stream.value.details() == "quota"
+
+    # debug=True exposes str(exc)
+    async with ServerRunner(_build_app(True), cfg) as runner_dbg:
+        sd_dbg = runner_dbg.bound_services[0].service_descriptor
+        assert sd_dbg is not None
+        echo_cls = message_factory.GetMessageClass(
+            sd_dbg.methods_by_name["Crash"].input_type
+        )
+        resp_cls = message_factory.GetMessageClass(
+            sd_dbg.methods_by_name["Crash"].output_type
+        )
+        async with grpc.aio.insecure_channel(
+            f"127.0.0.1:{runner_dbg.bound_port}"
+        ) as ch:
+            with pytest.raises(grpc.aio.AioRpcError) as e_dbg:
+                await ch.unary_unary(
+                    f"/{sd_dbg.full_name}/Crash",
+                    request_serializer=echo_cls.SerializeToString,
+                    response_deserializer=resp_cls.FromString,
+                )(echo_cls(msg="x"))
+            assert e_dbg.value.code() == grpc.StatusCode.INTERNAL
+            assert e_dbg.value.details() == "db_pass=topsecret"
+
+
+async def test_e2e_native_server_interceptor_and_access_log_redaction(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+):
+    class EchoSecret(BaseModel):
+        password: Annotated[str, ProtoField(1)]
+        msg: Annotated[str, ProtoField(2)]
+
+    order: list[str] = []
+
+    class RecordingInterceptor(grpc.aio.ServerInterceptor):
+        async def intercept_service(self, continuation, handler_call_details):
+            order.append("interceptor")
+            return await continuation(handler_call_details)
+
+    def _build_app(access_log: bool | AccessLogMiddleware) -> FastGRPC:
+        app = FastGRPC(
+            name="LogSecretSvc",
+            proto="stage3_access.proto",
+            access_log=access_log,
+        )
+        app.add_interceptor(RecordingInterceptor())
+
+        @app.middleware()
+        async def app_mw(call_next, request, context: ServiceContext):
+            order.append("app_mw")
+            return await call_next(request, context)
+
+        @app.unary_unary()
+        async def echo_secret(req: EchoSecret) -> EchoResp:
+            order.append("endpoint")
+            return EchoResp(reply=req.msg)
+
+        @app.unary_stream()
+        async def stream_secret(req: EchoSecret) -> AsyncIterator[EchoResp]:
+            for i in range(3):
+                yield EchoResp(reply=f"{req.msg}-{i}")
+
+        return app
+
+    cfg = ServerConfig(host="127.0.0.1", port=0, reflection_enable=False)
+
+    # Part A: default access_log=True (metadata-only)
+    app_default = _build_app(True)
+    async with ServerRunner(app_default, cfg) as runner:
+        sd = runner.bound_services[0].service_descriptor
+        assert sd is not None
+        req_cls = message_factory.GetMessageClass(
+            sd.methods_by_name["EchoSecret"].input_type
+        )
+        resp_cls = message_factory.GetMessageClass(
+            sd.methods_by_name["EchoSecret"].output_type
+        )
+
+        async with grpc.aio.insecure_channel(
+            f"127.0.0.1:{runner.bound_port}"
+        ) as ch:
+            with caplog.at_level(logging.INFO, logger="fast_grpc.access"):
+                r = await ch.unary_unary(
+                    f"/{sd.full_name}/EchoSecret",
+                    request_serializer=req_cls.SerializeToString,
+                    response_deserializer=resp_cls.FromString,
+                )(req_cls(password="supersecret123", msg="hi"))
+                assert r.reply == "hi"
+                assert order == ["interceptor", "app_mw", "endpoint"]
+
+                items = [
+                    x.reply
+                    async for x in ch.unary_stream(
+                        f"/{sd.full_name}/StreamSecret",
+                        request_serializer=req_cls.SerializeToString,
+                        response_deserializer=resp_cls.FromString,
+                    )(req_cls(password="supersecret123", msg="hi"))
+                ]
+                assert items == ["hi-0", "hi-1", "hi-2"]
+
+    assert len(caplog.records) == 2
+    assert "status=OK" in caplog.records[0].message
+    assert caplog.records[0].grpc_status == "OK"  # type: ignore[attr-defined]
+    assert caplog.records[1].grpc_items_sent == 3  # type: ignore[attr-defined]
+    assert "supersecret123" not in caplog.text
+
+    caplog.clear()
+    order.clear()
+
+    # Part B: access_log=AccessLogMiddleware(log_payload=True) redacts secret fields
+    app_payload = _build_app(AccessLogMiddleware(log_payload=True))
+    async with ServerRunner(app_payload, cfg) as runner_p:
+        sd_p = runner_p.bound_services[0].service_descriptor
+        assert sd_p is not None
+        req_cls = message_factory.GetMessageClass(
+            sd_p.methods_by_name["EchoSecret"].input_type
+        )
+        resp_cls = message_factory.GetMessageClass(
+            sd_p.methods_by_name["EchoSecret"].output_type
+        )
+
+        async with grpc.aio.insecure_channel(
+            f"127.0.0.1:{runner_p.bound_port}"
+        ) as ch:
+            with caplog.at_level(logging.INFO, logger="fast_grpc.access"):
+                r2 = await ch.unary_unary(
+                    f"/{sd_p.full_name}/EchoSecret",
+                    request_serializer=req_cls.SerializeToString,
+                    response_deserializer=resp_cls.FromString,
+                )(req_cls(password="supersecret123", msg="hi"))
+                assert r2.reply == "hi"
+
+    assert len(caplog.records) == 1
+    assert "***REDACTED***" in caplog.text
+    assert "hi" in caplog.text
+    assert "supersecret123" not in caplog.text
