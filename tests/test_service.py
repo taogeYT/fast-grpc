@@ -627,10 +627,8 @@ async def test_unary_stream_timeout_cancels_hung_generator_and_closes():
     )
 
 
-async def test_bind_to_server_stateless_reusable_and_single_pb2_import():
-    from unittest.mock import MagicMock, Mock, patch
-
-    from google.protobuf import wrappers_pb2
+async def test_bind_to_server_stateless_reusable_and_pure_in_memory():
+    from unittest.mock import Mock, patch
 
     srv = Service("Greeter", "greeter.proto", timeout=10.0)
 
@@ -638,34 +636,68 @@ async def test_bind_to_server_stateless_reusable_and_single_pb2_import():
     async def say_hello(request: RequestModel) -> ResponseModel:
         return ResponseModel(reply=request.message)
 
-    mock_pb2 = MagicMock()
-    mock_method_desc = MagicMock(
-        input_type=wrappers_pb2.StringValue.DESCRIPTOR,
-        output_type=wrappers_pb2.StringValue.DESCRIPTOR,
-    )
-    mock_service_desc = MagicMock(
-        full_name="greeter.Greeter", methods_by_name={"SayHello": mock_method_desc}
-    )
-    mock_pb2.DESCRIPTOR.services_by_name = {"Greeter": mock_service_desc}
+    with patch.object(
+        srv,
+        "import_pb_modules",
+        side_effect=AssertionError("Service.bind_to_server must not import pb2"),
+    ):
+        server1 = Mock()
+        server2 = Mock()
+        bound1 = srv.bind_to_server(server1, default_timeout=30.0)
+        bound2 = srv.bind_to_server(server2, default_timeout=30.0)
+
+    assert bound1 is not None and bound2 is not None
+    assert bound1.pb_full_name == "greeter.Greeter"
+    assert bound1.servicer_class is None
+    assert bound1.descriptor_pool is not None
+    assert bound2.descriptor_pool is not None
+    assert bound1.descriptor_pool is not bound2.descriptor_pool
+    assert bound1.service_descriptor is not None
+    assert bound1.servicer_instance is not bound2.servicer_instance
+    server1.add_generic_rpc_handlers.assert_called_once()
+    server2.add_generic_rpc_handlers.assert_called_once()
+    assert srv.methods["SayHello"].timeout is None  # never mutated!
+    assert not hasattr(srv, "grpc_servicer")
+
+
+async def test_pb2_service_bind_to_server_seeds_descriptor_pool():
+    import types
+    from unittest.mock import MagicMock, Mock
+    from google.protobuf import descriptor_pool
+    from fast_grpc.descriptor import register_file_schema
+    from fast_grpc.schema import SchemaBuilder
+    from fast_grpc.service import Pb2Service
 
     class DummyServicer:
         pass
 
+    src_srv = Service("Pb2Svc", "pb2pkg.proto")
+
+    @src_srv.unary_unary()
+    async def ping_src(request: RequestModel) -> ResponseModel:
+        return ResponseModel(reply=request.message)
+
+    file_schema = SchemaBuilder("pb2pkg", file_name="pb2pkg.proto").add_service(src_srv).build()
+    src_fd = register_file_schema(descriptor_pool.DescriptorPool(), file_schema)
+
+    mock_pb2 = types.ModuleType("pb2pkg_pb2")
+    mock_pb2.DESCRIPTOR = src_fd  # type: ignore[attr-defined]
     mock_pb2_grpc = MagicMock()
-    mock_pb2_grpc.GreeterServicer = DummyServicer
+    mock_pb2_grpc.Pb2SvcServicer = DummyServicer
 
-    with patch.object(
-        srv, "import_pb_modules", return_value=(mock_pb2, mock_pb2_grpc)
-    ) as mock_imp:
-        bound1 = srv.bind_to_server(Mock(), default_timeout=30.0)
-        bound2 = srv.bind_to_server(Mock(), default_timeout=30.0)
+    srv = Pb2Service("Pb2Svc", mock_pb2, mock_pb2_grpc)
 
-    assert bound1 is not None and bound2 is not None
-    assert bound1.pb_full_name == "greeter.Greeter"
-    assert bound1.servicer_instance is not bound2.servicer_instance
-    assert mock_imp.call_count == 2  # once per bind, never extra calls
-    assert srv.methods["SayHello"].timeout is None  # never mutated!
-    assert not hasattr(srv, "grpc_servicer")
+    @srv.unary_unary()
+    async def ping_src(request: RequestModel) -> ResponseModel:
+        return ResponseModel(reply=request.message)
+
+    pool = descriptor_pool.DescriptorPool()
+    bound = srv.bind_to_server(Mock(), descriptor_pool=pool)
+
+    assert bound is not None
+    assert bound.descriptor_pool is pool
+    assert bound.service_descriptor is src_fd.services_by_name["Pb2Svc"]
+    assert pool.FindFileByName("pb2pkg.proto").name == "pb2pkg.proto"
 
 
 async def test_serialize_response_skips_revalidation_for_matching_model():

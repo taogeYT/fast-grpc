@@ -20,11 +20,16 @@ from typing import (
 )
 
 import grpc
+from google.protobuf import message_factory
+from google.protobuf.descriptor import ServiceDescriptor
+from google.protobuf.descriptor_pool import DescriptorPool
 from google.protobuf.message import Message
 from logzero import logger
 from pydantic import BaseModel
 
 from fast_grpc.context import ServiceContext
+from fast_grpc.descriptor import register_file_schema, seed_file_descriptor
+from fast_grpc.schema import SchemaBuilder
 from fast_grpc.utils import (
     dict_to_message,
     get_param_annotation_model,
@@ -171,19 +176,20 @@ class BaseMethod(ABC):
         if self.context_param:
             values[self.context_param.name] = context
 
-        if not self.request_model:
+        request_model = self.request_model
+        if not request_model:
             values[self.request_param.name] = request
             return values
         if isinstance(request, AsyncIterator):
 
             async def validate_async_iterator_request() -> AsyncGenerator[Any, None]:
                 async for item in request:
-                    yield message_to_pydantic(item, self.request_model)
+                    yield message_to_pydantic(item, request_model)
 
             values[self.request_param.name] = validate_async_iterator_request()
         else:
             values[self.request_param.name] = message_to_pydantic(
-                request, self.request_model
+                request, request_model
             )
         return values
 
@@ -287,8 +293,114 @@ MethodType = Union[
 class BoundService:
     service: "BaseService"
     pb_full_name: str
-    servicer_class: type
+    servicer_class: type | None
     servicer_instance: Any
+    descriptor_pool: DescriptorPool | None = None
+    service_descriptor: ServiceDescriptor | None = None
+
+
+def bind_service_with_descriptor(
+    service: "BaseService",
+    server: Any,
+    service_descriptor: ServiceDescriptor,
+    pool: DescriptorPool,
+    middlewares: list[Callable[..., Any]],
+    server_streaming_middlewares: list[Callable[..., Any]],
+    default_timeout: float | None = None,
+) -> BoundService | None:
+    if not service.methods:
+        logger.info(f"{service} bind_to_server [Ignored] -> no methods")
+        return None
+
+    rpc_method_handlers: dict[str, grpc.RpcMethodHandler] = {}
+    for method in service.methods.values():
+        if method.name not in service_descriptor.methods_by_name:
+            raise RuntimeError(f"Method '{method.name}' not found")
+        method_descriptor = service_descriptor.methods_by_name[method.name]
+        input_cls = message_factory.GetMessageClass(method_descriptor.input_type)
+        output_cls = message_factory.GetMessageClass(method_descriptor.output_type)
+
+        effective_timeout: float | None
+        if method.timeout is not None:
+            effective_timeout = method.timeout
+        elif service.timeout is not None:
+            effective_timeout = service.timeout
+        else:
+            effective_timeout = default_timeout
+
+        if method.is_response_iterable:
+            rpc_method: Any = method.__call__
+            for middleware in reversed(server_streaming_middlewares):
+                rpc_method = functools.partial(middleware, rpc_method)
+
+            async def _stream_handler(
+                request: Any,
+                context: Any,
+                _rpc_method: Any = rpc_method,
+                _method: MethodType = method,
+                _md: Any = method_descriptor,
+                _timeout: float | None = effective_timeout,
+            ) -> AsyncGenerator[Any, None]:
+                srv_context = ServiceContext(context, _method, _md, timeout=_timeout)
+                async for response in _rpc_method(request, srv_context):
+                    yield response
+
+            if method.is_request_iterable:
+                handler = grpc.stream_stream_rpc_method_handler(
+                    _stream_handler,
+                    request_deserializer=input_cls.FromString,
+                    response_serializer=output_cls.SerializeToString,
+                )
+            else:
+                handler = grpc.unary_stream_rpc_method_handler(
+                    _stream_handler,
+                    request_deserializer=input_cls.FromString,
+                    response_serializer=output_cls.SerializeToString,
+                )
+        else:
+            rpc_method = method.__call__
+            for middleware in reversed(middlewares):
+                rpc_method = functools.partial(middleware, rpc_method)
+
+            async def _unary_handler(
+                request: Any,
+                context: Any,
+                _rpc_method: Any = rpc_method,
+                _method: MethodType = method,
+                _md: Any = method_descriptor,
+                _timeout: float | None = effective_timeout,
+            ) -> Any:
+                srv_context = ServiceContext(context, _method, _md, timeout=_timeout)
+                return await _rpc_method(request, srv_context)
+
+            if method.is_request_iterable:
+                handler = grpc.stream_unary_rpc_method_handler(
+                    _unary_handler,
+                    request_deserializer=input_cls.FromString,
+                    response_serializer=output_cls.SerializeToString,
+                )
+            else:
+                handler = grpc.unary_unary_rpc_method_handler(
+                    _unary_handler,
+                    request_deserializer=input_cls.FromString,
+                    response_serializer=output_cls.SerializeToString,
+                )
+
+        rpc_method_handlers[method.name] = handler
+
+    generic_handler = grpc.method_handlers_generic_handler(
+        service_descriptor.full_name, rpc_method_handlers
+    )
+    server.add_generic_rpc_handlers((generic_handler,))
+    logger.info(f"{service} bind_to_server success")
+    return BoundService(
+        service=service,
+        pb_full_name=service_descriptor.full_name,
+        servicer_class=None,
+        servicer_instance=generic_handler,
+        descriptor_pool=pool,
+        service_descriptor=service_descriptor,
+    )
 
 
 class BaseService(ABC):
@@ -445,6 +557,8 @@ class BaseService(ABC):
         middlewares: list[Callable[..., Any]] | None = None,
         server_streaming_middlewares: list[Callable[..., Any]] | None = None,
         default_timeout: float | None = None,
+        *,
+        descriptor_pool: DescriptorPool | None = None,
     ) -> BoundService | None:
         _middlewares = middlewares or []
         _server_streaming_middlewares = server_streaming_middlewares or []
@@ -456,6 +570,8 @@ class BaseService(ABC):
         service_descriptor = pb2.DESCRIPTOR.services_by_name[self.name]
         pb_full_name = service_descriptor.full_name
         interface_class = getattr(pb2_grpc, self.interface_name)
+        if descriptor_pool is not None:
+            seed_file_descriptor(descriptor_pool, pb2.DESCRIPTOR)
 
         resolved_timeouts: dict[str, float | None] = {}
         for method_name, method in self.methods.items():
@@ -484,6 +600,8 @@ class BaseService(ABC):
             pb_full_name=pb_full_name,
             servicer_class=servicer_class,
             servicer_instance=servicer_instance,
+            descriptor_pool=descriptor_pool or pb2.DESCRIPTOR.pool,
+            service_descriptor=service_descriptor,
         )
 
     def add_to_server(
@@ -529,6 +647,50 @@ class Service(BaseService):
 
     def copy(self) -> "Service":
         return self.__class__(self.name, self.proto, timeout=self.timeout)
+
+    def get_pb_full_name(self) -> str:
+        proto_path = Path(self.proto or f"{self.name}.proto")
+        package = proto_path.stem
+        return f"{package}.{self.name}" if package else self.name
+
+    def bind_to_server(
+        self,
+        server: Any,
+        middlewares: list[Callable[..., Any]] | None = None,
+        server_streaming_middlewares: list[Callable[..., Any]] | None = None,
+        default_timeout: float | None = None,
+        *,
+        descriptor_pool: DescriptorPool | None = None,
+        type_mapping: dict[type, Any] | None = None,
+        strict_field_numbers: bool = False,
+    ) -> BoundService | None:
+        if not self.methods:
+            logger.info(f"{self} bind_to_server [Ignored] -> no methods")
+            return None
+
+        proto_path = Path(self.proto or f"{self.name}.proto")
+        file_schema = (
+            SchemaBuilder(
+                package=proto_path.stem,
+                file_name=self.proto or proto_path.name,
+                type_mapping=type_mapping,
+                strict_field_numbers=strict_field_numbers,
+            )
+            .add_service(self)
+            .build()
+        )
+        pool = descriptor_pool or DescriptorPool()
+        fd = register_file_schema(pool, file_schema)
+        service_descriptor = fd.services_by_name[self.name]
+        return bind_service_with_descriptor(
+            self,
+            server,
+            service_descriptor,
+            pool,
+            middlewares or [],
+            server_streaming_middlewares or [],
+            default_timeout=default_timeout,
+        )
 
 
 class Pb2Service(BaseService):

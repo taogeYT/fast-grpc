@@ -14,20 +14,26 @@ from typing import (
 )
 
 import grpc
+from google.protobuf import descriptor_pool
 from grpc.aio import Server
-from grpc_reflection.v1alpha import reflection
+from grpc_health.v1 import health_pb2
+from grpc_reflection.v1alpha import reflection, reflection_pb2
 from logzero import logger
 from pydantic import BaseModel
 
+from fast_grpc.descriptor import register_file_schema, seed_file_descriptor
 from fast_grpc.health import HealthManager
 from fast_grpc.middleware import ServerErrorMiddleware, ServerStreamingErrorMiddleware
-from fast_grpc.proto import ProtoBuilder
+from fast_grpc.proto import render_proto_file
+from fast_grpc.schema import FileSchema, SchemaBuilder
 from fast_grpc.server import ServerConfig, ServerRunner
 from fast_grpc.service import (
     BaseService,
     BoundService,
+    Pb2Service,
     Service,
     _validate_timeout,
+    bind_service_with_descriptor,
 )
 from fast_grpc.types import ProtoTag
 from fast_grpc.utils import protoc_compile
@@ -54,59 +60,134 @@ class FastGRPC:
         *,
         name: str = "FastGRPC",
         proto: str = "fast_grpc.proto",
-        auto_gen_proto: bool = True,
         type_mapping: Optional[dict[type, ProtoTag]] = None,
-        compile_proto: bool = True,
-        generate_mypy: bool = False,
         timeout: Optional[float] = None,
         lifespan: Optional[Callable[["FastGRPC"], AsyncContextManager[Any]]] = None,
+        strict_field_numbers: bool = False,
     ):
         """
         Args:
             name: default grpc service name.
             proto: grpc proto file path.
-            auto_gen_proto: Whether to automatically generate proto file or not.
             type_mapping: custom type mapping.
-            compile_proto: Whether to compile proto file or not.
-            generate_mypy: Whether to generate mypy stubs or not.
             timeout: default timeout in seconds for all methods (can be overridden per-service and per-method).
             lifespan: optional async context manager factory called with the app on server start/stop.
+            strict_field_numbers: require explicit ProtoField numbers on all model fields.
         """
         _validate_timeout(timeout)
         self.service = Service(name=name, proto=proto, timeout=None)
         self._services: dict[str, BaseService] = {self.service.full_name: self.service}
-        self._auto_gen_proto = auto_gen_proto
         self._middlewares: list[Callable[..., Any]] = [ServerErrorMiddleware()]
         self._server_streaming_middlewares: list[Callable[..., Any]] = [
             ServerStreamingErrorMiddleware()
         ]
         self._type_mapping = type_mapping
-        self._compile_proto = compile_proto
-        self._generate_mypy = generate_mypy
         self._timeout = timeout
+        self._strict_field_numbers = strict_field_numbers
         self.lifespan = lifespan
         self.state = SimpleNamespace()
 
-    def setup(self) -> None:
-        builders: dict[Path, ProtoBuilder] = {}
+    def _group_services_by_proto(self) -> dict[Path, list[Service]]:
+        groups: dict[Path, list[Service]] = {}
         for service in self._services.values():
             if not service.methods or not isinstance(service, Service):
                 continue
-            path = Path(service.proto)
-            if path not in builders:
-                builders[path] = ProtoBuilder(
-                    package=path.stem, type_mapping=self._type_mapping
-                )
-            builders[path].add_service(service)
-        for proto, builder in builders.items():
-            if self._auto_gen_proto:
-                proto_define = builder.get_proto()
-                content = proto_define.render_proto_file()
-                proto.parent.mkdir(parents=True, exist_ok=True)
-                proto.write_text(content)
-                logger.info(f"Created {proto} file success")
-            if self._compile_proto:
-                protoc_compile(proto, generate_mypy=self._generate_mypy)
+            path = Path(service.proto or f"{service.name}.proto")
+            groups.setdefault(path, []).append(service)
+        return groups
+
+    def build_schemas(
+        self, *, strict_field_numbers: bool | None = None
+    ) -> list[FileSchema]:
+        use_strict = (
+            self._strict_field_numbers
+            if strict_field_numbers is None
+            else strict_field_numbers
+        )
+        schemas: list[FileSchema] = []
+        for path, services in self._group_services_by_proto().items():
+            builder = SchemaBuilder(
+                package=path.stem,
+                file_name=path.as_posix(),
+                type_mapping=self._type_mapping,
+                strict_field_numbers=use_strict,
+            )
+            for svc in services:
+                builder.add_service(svc)
+            schemas.append(builder.build())
+        return schemas
+
+    def export_proto(
+        self,
+        output_dir: str | Path = ".",
+        *,
+        strict_field_numbers: bool | None = None,
+    ) -> list[Path]:
+        base_out = Path(output_dir)
+        written: list[Path] = []
+        for file_schema in self.build_schemas(
+            strict_field_numbers=strict_field_numbers
+        ):
+            proto_path = Path(file_schema.name)
+            if proto_path.is_absolute():
+                if base_out != Path("."):
+                    raise ValueError(
+                        f"Cannot export absolute service.proto '{proto_path}' into output_dir '{output_dir}'"
+                    )
+                target = proto_path
+            else:
+                target = base_out / proto_path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(render_proto_file(file_schema))
+            logger.info(f"Created {target} file success")
+            written.append(target)
+        return written
+
+    def compile_proto(
+        self,
+        output_dir: str | Path = ".",
+        *,
+        python_out: str | Path | None = None,
+        grpc_python_out: str | Path | None = None,
+        proto_paths: Sequence[str | Path] = (),
+        generate_mypy: bool = False,
+        strict_field_numbers: bool | None = None,
+    ) -> list[Path]:
+        base_out = Path(output_dir)
+        resolved_python_out = (
+            Path(python_out) if python_out is not None else base_out
+        )
+        resolved_grpc_python_out = (
+            Path(grpc_python_out)
+            if grpc_python_out is not None
+            else resolved_python_out
+        )
+        exported = self.export_proto(
+            base_out, strict_field_numbers=strict_field_numbers
+        )
+        resolved_python_out.mkdir(parents=True, exist_ok=True)
+        resolved_grpc_python_out.mkdir(parents=True, exist_ok=True)
+
+        compiled: list[Path] = []
+        include_roots: tuple[str | Path, ...] = (base_out, *proto_paths)
+        for proto_path in exported:
+            protoc_compile(
+                proto_path,
+                python_out=resolved_python_out,
+                grpc_python_out=resolved_grpc_python_out,
+                proto_paths=include_roots,
+                generate_mypy=generate_mypy,
+            )
+            try:
+                rel_dir = proto_path.relative_to(base_out).parent
+            except ValueError:
+                rel_dir = Path(".")
+            stem = proto_path.stem
+            compiled.append(resolved_python_out / rel_dir / f"{stem}_pb2.py")
+            compiled.append(resolved_grpc_python_out / rel_dir / f"{stem}_pb2_grpc.py")
+            if generate_mypy:
+                compiled.append(resolved_python_out / rel_dir / f"{stem}_pb2.pyi")
+        return compiled
 
     def add_middleware(
         self, middleware: Callable[..., Any], is_server_streaming: bool = False
@@ -341,17 +422,58 @@ class FastGRPC:
         existing.methods.update(service.methods)
 
     def add_to_server(self, server: Server) -> list[BoundService]:
-        self.setup()
+        pool = descriptor_pool.DescriptorPool()
         bound: list[BoundService] = []
-        for service in self._services.values():
-            result = service.bind_to_server(
-                server,
-                self._middlewares,
-                self._server_streaming_middlewares,
-                default_timeout=self._timeout,
+
+        for path, services in self._group_services_by_proto().items():
+            builder = SchemaBuilder(
+                package=path.stem,
+                file_name=path.as_posix(),
+                type_mapping=self._type_mapping,
+                strict_field_numbers=self._strict_field_numbers,
             )
+            for svc in services:
+                builder.add_service(svc)
+            file_schema = builder.build()
+            fd = register_file_schema(pool, file_schema)
+            for svc in services:
+                service_descriptor = fd.services_by_name[svc.name]
+                result = bind_service_with_descriptor(
+                    svc,
+                    server,
+                    service_descriptor,
+                    pool,
+                    self._middlewares,
+                    self._server_streaming_middlewares,
+                    default_timeout=self._timeout,
+                )
+                if result is not None:
+                    bound.append(result)
+
+        for service in self._services.values():
+            if not service.methods:
+                logger.info(f"{service} bind_to_server [Ignored] -> no methods")
+                continue
+            if isinstance(service, Service):
+                continue
+            if isinstance(service, Pb2Service):
+                result = service.bind_to_server(
+                    server,
+                    self._middlewares,
+                    self._server_streaming_middlewares,
+                    default_timeout=self._timeout,
+                    descriptor_pool=pool,
+                )
+            else:
+                result = service.bind_to_server(
+                    server,
+                    self._middlewares,
+                    self._server_streaming_middlewares,
+                    default_timeout=self._timeout,
+                )
             if result is not None:
                 bound.append(result)
+
         return bound
 
     def enable_server_reflection(
@@ -359,6 +481,7 @@ class FastGRPC:
         server: Server,
         bound_services: Sequence[BoundService] | None = None,
         extra_service_names: Sequence[str] = (),
+        pool: descriptor_pool.DescriptorPool | None = None,
     ) -> None:
         if bound_services is not None:
             service_names = [bs.pb_full_name for bs in bound_services]
@@ -368,7 +491,22 @@ class FastGRPC:
                 for service in self._services.values()
                 if service.methods
             ]
+
+        resolved_pool = pool
+        if resolved_pool is None and bound_services is not None:
+            for bs in bound_services:
+                if bs.descriptor_pool is not None:
+                    resolved_pool = bs.descriptor_pool
+                    break
+        if resolved_pool is None:
+            resolved_pool = descriptor_pool.Default()
+
+        if resolved_pool is not descriptor_pool.Default():
+            seed_file_descriptor(resolved_pool, reflection_pb2.DESCRIPTOR)
+            if HealthManager.SERVICE_NAME in extra_service_names:
+                seed_file_descriptor(resolved_pool, health_pb2.DESCRIPTOR)
+
         service_names.extend(extra_service_names)
         service_names.append(reflection.SERVICE_NAME)
         deduped = list(dict.fromkeys(service_names))
-        reflection.enable_server_reflection(deduped, server)
+        reflection.enable_server_reflection(deduped, server, pool=resolved_pool)

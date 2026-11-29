@@ -19,8 +19,6 @@ async def test_full_production_config():
         name="ProdService",
         proto="prod.proto",
         timeout=30.0,
-        auto_gen_proto=False,
-        compile_proto=False,
     )
 
     @app.unary_unary(timeout=5.0)

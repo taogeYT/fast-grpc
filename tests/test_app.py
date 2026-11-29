@@ -39,7 +39,17 @@ async def test_fastgrpc_initialization():
     app = FastGRPC(name="TestService", proto="test.proto")
     assert app.service.name == "TestService"
     assert app.service.proto == "test.proto"
-    assert app._auto_gen_proto is True
+    assert app._strict_field_numbers is False
+
+
+async def test_fastgrpc_removed_runtime_compile_params_and_setup():
+    assert not hasattr(FastGRPC, "setup")
+    with pytest.raises(TypeError):
+        FastGRPC(auto_gen_proto=True)  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        FastGRPC(compile_proto=True)  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        FastGRPC(generate_mypy=True)  # type: ignore[call-arg]
 
 
 async def test_fastgrpc_default_initialization():
@@ -150,14 +160,12 @@ async def test_timeout_resolution_from_global():
 
 async def test_timeout_resolution_chain_in_add_to_server(tmp_path):
     """add_to_server resolves timeouts (method > service > app) without mutating methods."""
-    from unittest.mock import MagicMock
+    from fast_grpc.service import bind_service_with_descriptor
 
     app = FastGRPC(
         name="TestService",
-        proto=str(tmp_path / "test.proto"),
+        proto="test.proto",
         timeout=30.0,
-        auto_gen_proto=False,
-        compile_proto=False,
     )
 
     @app.unary_unary(timeout=5.0)
@@ -168,39 +176,16 @@ async def test_timeout_resolution_chain_in_add_to_server(tmp_path):
     async def method_without(request: RequestModel) -> ResponseModel:
         return ResponseModel(reply="ok")
 
-    mock_pb2 = MagicMock()
-    mock_md = MagicMock(
-        input_type=wrappers_pb2.StringValue.DESCRIPTOR,
-        output_type=wrappers_pb2.StringValue.DESCRIPTOR,
-    )
-    mock_pb2.DESCRIPTOR.services_by_name = {
-        "TestService": MagicMock(
-            full_name="test.TestService",
-            methods_by_name={"MethodWith": mock_md, "MethodWithout": mock_md},
-        )
-    }
-
-    class DummyServicer:
-        pass
-
-    mock_pb2_grpc = MagicMock()
-    mock_pb2_grpc.TestServiceServicer = DummyServicer
-
     mock_server = AsyncMock(spec=grpc.aio.Server)
-    with (
-        patch.object(
-            app.service, "import_pb_modules", return_value=(mock_pb2, mock_pb2_grpc)
-        ),
-        patch("fast_grpc.service.make_grpc_service_from_methods") as mock_make,
-    ):
-        mock_make.return_value = DummyServicer
+    with patch(
+        "fast_grpc.app.bind_service_with_descriptor",
+        wraps=bind_service_with_descriptor,
+    ) as mock_bind:
         bound = app.add_to_server(mock_server)
 
     assert len(bound) == 1
-    assert mock_make.call_args.kwargs["resolved_timeouts"] == {
-        "MethodWith": 5.0,
-        "MethodWithout": 30.0,
-    }
+    assert mock_bind.call_args.kwargs["default_timeout"] == 30.0
+    assert app.service.methods["MethodWith"].timeout == 5.0
     assert app.service.methods["MethodWithout"].timeout is None
 
 
@@ -228,8 +213,6 @@ async def test_run_async_with_health_check(mock_server):
     app = FastGRPC(
         name="TestService",
         proto="test.proto",
-        auto_gen_proto=False,
-        compile_proto=False,
     )
 
     with patch(
@@ -247,56 +230,61 @@ async def test_run_async_with_health_check(mock_server):
     assert mock_add_health.call_args.args[1] is mock_server
 
 
-@patch("fast_grpc.app.ProtoBuilder")
-@patch("fast_grpc.app.protoc_compile")
-async def test_setup(mock_protoc_compile, mock_proto_builder, app):
-    mock_builder_instance = Mock()
-    mock_builder_instance.get_proto.return_value.render_proto_file.return_value = (
-        "proto content"
-    )
-    mock_proto_builder.return_value = mock_builder_instance
+async def test_add_to_server_pure_in_memory_zero_disk_writes(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    app = FastGRPC(name="MemSvc", proto="mem.proto")
 
     @app.unary_unary()
-    async def test_method(request: RequestModel) -> ResponseModel:
-        return ResponseModel(reply=f"Received: {request.message}")
+    async def ping(req: RequestModel) -> ResponseModel:
+        return ResponseModel(reply=req.message)
 
-    app.setup()
+    mock_server = Mock(spec=grpc.aio.Server)
+    bound = app.add_to_server(mock_server)
+    assert len(bound) == 1
+    assert bound[0].pb_full_name == "mem.MemSvc"
+    assert bound[0].descriptor_pool is not None
+    assert bound[0].service_descriptor is not None
+    mock_server.add_generic_rpc_handlers.assert_called_once()
+    assert list(tmp_path.iterdir()) == []
 
-    mock_proto_builder.assert_called_once()
-    mock_protoc_compile.assert_called_once()
 
-
-@patch("fast_grpc.app.ProtoBuilder")
-@patch("fast_grpc.app.protoc_compile")
-async def test_add_to_server(
-    mock_protoc_compile, mock_proto_builder, app, mock_server
-):
-    mock_builder_instance = Mock()
-    mock_builder_instance.get_proto.return_value.render_proto_file.return_value = ""
-    mock_proto_builder.return_value = mock_builder_instance
+async def test_export_and_compile_proto_nested_path_and_absolute_guard(tmp_path):
+    app = FastGRPC(name="NestedSvc", proto="sub/greeter.proto")
 
     @app.unary_unary()
-    async def test_method(request: RequestModel) -> ResponseModel:
-        return ResponseModel(reply=f"Received: {request.message}")
+    async def ping(req: RequestModel) -> ResponseModel:
+        return ResponseModel(reply=req.message)
 
-    fake_bound = BoundService(
-        service=app.service,
-        pb_full_name="test.TestService",
-        servicer_class=object,
-        servicer_instance=object(),
-    )
-    with patch.object(
-        app.service, "bind_to_server", return_value=fake_bound
-    ) as mock_svc_bind:
-        result = app.add_to_server(mock_server)
+    exported = app.export_proto(tmp_path)
+    assert exported == [tmp_path / "sub" / "greeter.proto"]
+    assert exported[0].exists()
 
-    mock_svc_bind.assert_called_once_with(
-        mock_server,
-        app._middlewares,
-        app._server_streaming_middlewares,
-        default_timeout=app._timeout,
-    )
-    assert result == [fake_bound]
+    compiled = app.compile_proto(tmp_path)
+    assert compiled == [
+        tmp_path / "sub" / "greeter_pb2.py",
+        tmp_path / "sub" / "greeter_pb2_grpc.py",
+    ]
+    assert all(p.exists() for p in compiled)
+
+    abs_app = FastGRPC(name="AbsSvc", proto=str(tmp_path / "abs.proto"))
+
+    @abs_app.unary_unary()
+    async def p(req: RequestModel) -> ResponseModel:
+        return ResponseModel(reply=req.message)
+
+    with pytest.raises(ValueError, match="absolute"):
+        abs_app.export_proto(tmp_path / "other_dir")
+
+
+async def test_strict_field_numbers_on_app_and_export():
+    app = FastGRPC(name="StrictSvc", proto="strict.proto", strict_field_numbers=True)
+
+    @app.unary_unary()
+    async def ping(req: RequestModel) -> ResponseModel:
+        return ResponseModel(reply=req.message)
+
+    with pytest.raises(ValueError, match="strict_field_numbers"):
+        app.build_schemas()
 
 
 @patch("fast_grpc.app.reflection")
@@ -305,10 +293,7 @@ async def test_enable_server_reflection(mock_reflection, app, mock_server):
     async def test_method(request: RequestModel) -> ResponseModel:
         return ResponseModel(reply=f"Received: {request.message}")
 
-    with patch.object(
-        app.service, "get_pb_full_name", return_value="test.TestService"
-    ):
-        app.enable_server_reflection(mock_server)
+    app.enable_server_reflection(mock_server)
 
     mock_reflection.enable_server_reflection.assert_called_once()
 
@@ -317,8 +302,6 @@ async def test_run_async_with_tls(mock_server):
     app = FastGRPC(
         name="TestService",
         proto="test.proto",
-        auto_gen_proto=False,
-        compile_proto=False,
     )
 
     with tempfile.NamedTemporaryFile(mode="w", suffix=".pem", delete=False) as f:
@@ -354,8 +337,6 @@ async def test_run_async_with_mtls(mock_server):
     app = FastGRPC(
         name="TestService",
         proto="test.proto",
-        auto_gen_proto=False,
-        compile_proto=False,
     )
 
     with tempfile.NamedTemporaryFile(mode="w", suffix=".pem", delete=False) as f:
@@ -394,8 +375,6 @@ async def test_tls_missing_key_raises(mock_server):
     app = FastGRPC(
         name="TestService",
         proto="test.proto",
-        auto_gen_proto=False,
-        compile_proto=False,
     )
 
     with tempfile.NamedTemporaryFile(mode="w", suffix=".pem", delete=False) as f:
@@ -422,8 +401,6 @@ async def test_run_async_with_graceful_timeout(mock_server):
     app = FastGRPC(
         name="TestService",
         proto="test.proto",
-        auto_gen_proto=False,
-        compile_proto=False,
     )
 
     task = asyncio.create_task(
@@ -448,8 +425,6 @@ async def test_run_async_no_graceful_timeout_uses_wait(mock_server):
     app = FastGRPC(
         name="TestService",
         proto="test.proto",
-        auto_gen_proto=False,
-        compile_proto=False,
     )
 
     await app.run_async(
@@ -495,13 +470,13 @@ async def test_add_service_merge_timeout_rules():
 
 
 async def test_run_async_rejects_config_plus_shortcut_kwargs():
-    app = FastGRPC(auto_gen_proto=False, compile_proto=False)
+    app = FastGRPC()
     with pytest.raises(ValueError, match="config"):
         await app.run_async(host="0.0.0.0", config=ServerConfig())
 
 
 async def test_run_uses_asyncio_run():
-    app = FastGRPC(auto_gen_proto=False, compile_proto=False)
+    app = FastGRPC()
     with patch("fast_grpc.app.asyncio.run") as mock_run:
         app.run(port=50052)
     mock_run.assert_called_once()
@@ -509,7 +484,7 @@ async def test_run_uses_asyncio_run():
 
 
 async def test_run_async_external_server_port_binding_defaults():
-    app = FastGRPC(auto_gen_proto=False, compile_proto=False)
+    app = FastGRPC()
     ext = AsyncMock(spec=grpc.aio.Server)
     ext.add_insecure_port = Mock(return_value=50051)
     ext.wait_for_termination = AsyncMock(return_value=None)
@@ -524,9 +499,7 @@ async def test_run_async_external_server_port_binding_defaults():
 
 
 async def test_enable_server_reflection_uses_bound_services_without_reimporting():
-    app = FastGRPC(
-        name="Main", proto="main.proto", auto_gen_proto=False, compile_proto=False
-    )
+    app = FastGRPC(name="Main", proto="main.proto")
     bound = BoundService(
         service=app.service,
         pb_full_name="main.Main",
@@ -562,5 +535,10 @@ async def test_public_exports():
         "ServerRunner",
         "HealthManager",
         "BoundService",
+        "ProtoField",
+        "Sint32",
+        "Sint64",
+        "Float",
+        "Timestamp",
     ):
         assert hasattr(fast_grpc, name)

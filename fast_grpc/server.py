@@ -162,10 +162,19 @@ class ServerRunner:
                 extra_service_names = (
                     (HealthManager.SERVICE_NAME,) if self.health is not None else ()
                 )
+                pool = next(
+                    (
+                        bs.descriptor_pool
+                        for bs in self.bound_services
+                        if bs.descriptor_pool is not None
+                    ),
+                    None,
+                )
                 self.app.enable_server_reflection(
                     server,
                     bound_services=self.bound_services,
                     extra_service_names=extra_service_names,
+                    pool=pool,
                 )
             self.bound_port = self._bind_port(server)
             await server.start()

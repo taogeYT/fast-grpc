@@ -59,17 +59,21 @@ async def test_server_runner_startup_and_shutdown_order():
         events.append("lifespan_exit")
 
     app = Mock(lifespan=lifespan)
+    from google.protobuf import descriptor_pool
+
+    fake_pool = descriptor_pool.DescriptorPool()
     bound = BoundService(
         service=Mock(),
         pb_full_name="pkg.Greeter",
         servicer_class=object,
         servicer_instance=object(),
+        descriptor_pool=fake_pool,
     )
     app.add_to_server.side_effect = lambda s: (events.append("add_to_server"), [bound])[
         1
     ]
     app.enable_server_reflection.side_effect = lambda s, **kw: events.append(
-        f"reflection:{kw['extra_service_names']}"
+        f"reflection:{kw['extra_service_names']}:{kw['pool'] is fake_pool}"
     )
 
     health_mgr = HealthManager()
@@ -118,7 +122,7 @@ async def test_server_runner_startup_and_shutdown_order():
         "lifespan_enter",
         "add_to_server",
         "health_not_serving",
-        "reflection:('grpc.health.v1.Health',)",
+        "reflection:('grpc.health.v1.Health',):True",
         "bind",
         "server_start",
         "health_serving",
