@@ -21,6 +21,7 @@ from grpc_health.v1 import health_pb2
 from grpc_reflection.v1alpha import reflection, reflection_pb2
 from pydantic import BaseModel
 
+from fast_grpc.client_gen import ClientGenerator
 from fast_grpc.descriptor import register_file_schema, seed_file_descriptor
 from fast_grpc.exceptions import ExceptionHandler
 from fast_grpc.health import HealthManager
@@ -43,6 +44,22 @@ logger = logging.getLogger("fast_grpc.app")
 
 T = TypeVar("T")
 R = TypeVar("R")
+
+
+def _resolve_export_target(
+    proto_path: Path,
+    output_dir: str | Path,
+    filename: str | None = None,
+) -> Path:
+    base_out = Path(output_dir)
+    target_rel = proto_path.parent / filename if filename is not None else proto_path
+    if proto_path.is_absolute():
+        if base_out != Path("."):
+            raise ValueError(
+                f"Cannot export absolute service.proto '{proto_path}' into output_dir '{output_dir}'"
+            )
+        return target_rel
+    return base_out / target_rel
 
 
 class FastGRPC:
@@ -135,22 +152,52 @@ class FastGRPC:
         *,
         strict_field_numbers: bool | None = None,
     ) -> list[Path]:
-        base_out = Path(output_dir)
         written: list[Path] = []
         for file_schema in self.build_schemas(
             strict_field_numbers=strict_field_numbers
         ):
-            proto_path = Path(file_schema.name)
-            if proto_path.is_absolute():
-                if base_out != Path("."):
-                    raise ValueError(
-                        f"Cannot export absolute service.proto '{proto_path}' into output_dir '{output_dir}'"
-                    )
-                target = proto_path
-            else:
-                target = base_out / proto_path
+            target = _resolve_export_target(Path(file_schema.name), output_dir)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(render_proto_file(file_schema))
+            logger.info(f"Created {target} file success")
+            written.append(target)
+        return written
+
+    def generate_client(
+        self,
+        *,
+        is_async: bool = True,
+        strict_field_numbers: bool | None = None,
+    ) -> dict[str, str]:
+        """Generate self-contained Python client source keyed by proto file name (zero protoc)."""
+        return {
+            file_schema.name: ClientGenerator.from_file_schema(file_schema).render(
+                is_async=is_async
+            )
+            for file_schema in self.build_schemas(
+                strict_field_numbers=strict_field_numbers
+            )
+        }
+
+    def export_client(
+        self,
+        output_dir: str | Path = ".",
+        *,
+        is_async: bool = True,
+        strict_field_numbers: bool | None = None,
+    ) -> list[Path]:
+        """Export self-contained Python client module(s) into output_dir (zero protoc)."""
+        generated = self.generate_client(
+            is_async=is_async, strict_field_numbers=strict_field_numbers
+        )
+        written: list[Path] = []
+        for schema_name, source in generated.items():
+            proto_path = Path(schema_name)
+            target = _resolve_export_target(
+                proto_path, output_dir, f"{proto_path.stem}_client.py"
+            )
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source)
             logger.info(f"Created {target} file success")
             written.append(target)
         return written

@@ -2,6 +2,10 @@
 import logging
 
 from fast_grpc.app import FastGRPC as FastGRPC
+from fast_grpc.client import BaseAsyncClient as BaseAsyncClient
+from fast_grpc.client import BaseSyncClient as BaseSyncClient
+from fast_grpc.client import ClientConfig as ClientConfig
+from fast_grpc.client_gen import ClientGenerator as ClientGenerator
 from fast_grpc.context import ServiceContext as ServiceContext
 from fast_grpc.exceptions import GRPCError as GRPCError
 from fast_grpc.exceptions import ResponseValidationError as ResponseValidationError

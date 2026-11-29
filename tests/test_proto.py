@@ -1,17 +1,16 @@
 from enum import IntEnum
-from typing import Annotated, AsyncIterator, List, Optional, Union
+from typing import Annotated, AsyncIterator, Optional, Union
 
 import pytest
 from pydantic import BaseModel
 
+import fast_grpc.proto as proto_mod
+from fast_grpc.client import BaseAsyncClient, BaseSyncClient
 from fast_grpc.proto import (
     ClientBuilder,
-    ClientProtoField,
     ProtoBuilder,
-    ProtoDefine,
-    ProtoService,
-    ProtoStruct,
     generate_type_name,
+    proto_to_python_client,
     render_proto_file,
 )
 from fast_grpc.schema import MessageSchema, SchemaBuilder
@@ -46,14 +45,17 @@ class TestGenerateTypeName:
             generate_type_name(Union[str, int])
 
 
-class TestClientProtoField:
-    def test_proto_string(self):
-        field = ClientProtoField(name="name", index=1, type="string")
-        assert field.proto_string == "string name = 1"
-
-    def test_proto_string_empty_type(self):
-        field = ClientProtoField(name="id", index=1, type="")
-        assert field.proto_string == "id = 1"
+def test_legacy_template_symbols_removed():
+    for removed in (
+        "PROTO_TEMPLATE",
+        "PYTHON_TEMPLATE",
+        "ProtoDefine",
+        "ProtoStruct",
+        "ProtoService",
+        "ProtoMethod",
+        "ClientProtoField",
+    ):
+        assert not hasattr(proto_mod, removed)
 
 
 class TestProtoBuilderGetTypeName:
@@ -135,36 +137,31 @@ class TestProtoBuilderConvertMessage:
         assert first is second
 
 
-class TestProtoDefineRender:
-    def test_render_proto_file(self):
-        msg = ProtoStruct(
-            name="HelloRequest",
-            fields=[ClientProtoField(name="name", index=1, type="string")],
-        )
-        svc = ProtoService(name="Greeter", methods=[])
-        define = ProtoDefine(
-            package="test",
-            services=[svc],
-            messages={SimpleModel: msg},
-            enums={},
-        )
-        result = define.render_proto_file()
-        assert "package test;" in result
-        assert "message HelloRequest" in result
-        assert "string name = 1" in result
+def test_proto_to_python_client_and_client_builder_zero_stray_pb2(tmp_path):
+    proto_file = tmp_path / "greet.proto"
+    proto_file.write_text(
+        'syntax = "proto3";\n'
+        "package greet;\n"
+        "message HelloReq { string name = 1; }\n"
+        "message HelloResp { string msg = 1; }\n"
+        "service Greeter {\n"
+        "    rpc SayHello(HelloReq) returns (HelloResp);\n"
+        "}\n"
+    )
 
-    def test_render_python_client(self):
-        msg = ProtoStruct(name="Req", fields=[])
-        svc = ProtoService(name="TestSvc", methods=[])
-        define = ProtoDefine(
-            package="test",
-            services=[svc],
-            messages={SimpleModel: msg},
-            enums={},
-        )
-        result = define.render_python_file(is_async=False)
-        assert "class TestSvcClient" in result
-        assert "class Req" in result
+    sync_code = proto_to_python_client(proto_file, is_async=False)
+    async_code = ClientBuilder(proto_file).render(is_async=True)
+
+    # Zero stray *_pb2.py written next to proto_file
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["greet.proto"]
+
+    sync_ns: dict[str, object] = {}
+    exec(compile(sync_code, "<sync_client>", "exec"), sync_ns)
+    assert isinstance(sync_ns["GreeterClient"](), BaseSyncClient)
+
+    async_ns: dict[str, object] = {}
+    exec(compile(async_code, "<async_client>", "exec"), async_ns)
+    assert isinstance(async_ns["GreeterClient"](), BaseAsyncClient)
 
 
 def test_render_proto_file_full_syntax():

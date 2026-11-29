@@ -677,3 +677,44 @@ async def test_add_interceptor_and_public_exports_and_stdlib_logging():
     assert "logzero" not in pyproject_text
     assert hasattr(fast_grpc, "GRPCError")
     assert hasattr(fast_grpc, "BaseMiddleware")
+
+
+async def test_app_generate_and_export_client_zero_protoc(tmp_path):
+    app = FastGRPC(name="NestedSvc", proto="sub/greeter.proto")
+
+    @app.unary_unary()
+    async def ping(req: RequestModel) -> ResponseModel:
+        return ResponseModel(reply=req.message)
+
+    with patch("subprocess.run", side_effect=AssertionError("protoc must not be called")):
+        generated = app.generate_client(is_async=True)
+        assert list(generated.keys()) == ["sub/greeter.proto"]
+        assert "class NestedSvcClient(BaseAsyncClient):" in generated["sub/greeter.proto"]
+
+        written = app.export_client(tmp_path, is_async=True)
+        assert written == [tmp_path / "sub" / "greeter_client.py"]
+        assert written[0].exists()
+        assert written[0].read_text() == generated["sub/greeter.proto"]
+
+    abs_app = FastGRPC(name="AbsSvc", proto=str(tmp_path / "abs.proto"))
+
+    @abs_app.unary_unary()
+    async def p(req: RequestModel) -> ResponseModel:
+        return ResponseModel(reply=req.message)
+
+    with pytest.raises(ValueError, match="absolute"):
+        abs_app.export_client(tmp_path / "other_dir")
+
+
+async def test_stage4_public_exports_and_jinja2_removed():
+    from pathlib import Path
+
+    import fast_grpc
+
+    for name in ("BaseAsyncClient", "BaseSyncClient", "ClientConfig", "ClientGenerator"):
+        assert hasattr(fast_grpc, name)
+
+    pyproject_text = Path("pyproject.toml").read_text()
+    assert "jinja2" not in pyproject_text
+    for py_file in Path("fast_grpc").rglob("*.py"):
+        assert "jinja2" not in py_file.read_text()
