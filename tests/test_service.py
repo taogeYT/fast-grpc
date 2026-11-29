@@ -250,10 +250,8 @@ async def test_unary_timeout_proceeds_when_not_exceeded():
 
     with patch.object(method, "serialize_response", return_value=Mock()):
         with patch("fast_grpc.service.message_to_pydantic") as mock_convert:
-            with patch("fast_grpc.service.message_to_str") as mock_msg_str:
-                mock_convert.return_value = RequestModel(message="hello")
-                mock_msg_str.return_value = "request"
-                result = await method(Mock(), mock_context)
+            mock_convert.return_value = RequestModel(message="hello")
+            result = await method(Mock(), mock_context)
 
     mock_context.abort.assert_not_called()
     assert result is not None
@@ -361,7 +359,6 @@ async def test_make_grpc_service_from_methods():
         "TestSvc",
         DummyInterface,
         {"Endpoint": method},
-        [],
         [],
         resolved_timeouts={"Endpoint": 2.0},
     )
@@ -580,7 +577,7 @@ async def test_unary_stream_timeout_cancels_hung_generator_and_closes():
 
     import grpc
 
-    from fast_grpc.middleware import ServerStreamingErrorMiddleware
+    from fast_grpc.middleware import ExceptionMiddleware
     from fast_grpc.service import UnaryStreamMethod
 
     cleaned_up = False
@@ -595,7 +592,13 @@ async def test_unary_stream_timeout_cancels_hung_generator_and_closes():
             cleaned_up = True
 
     method = UnaryStreamMethod(endpoint=hung_stream, timeout=0.08)
-    mock_ctx = Mock(timeout=0.08, elapsed_seconds=0.0, elapsed_time=0)
+    mock_ctx = Mock(
+        timeout=0.08,
+        elapsed_seconds=0.0,
+        elapsed_time=0,
+        is_server_streaming=True,
+        full_method_name="/S/HungStream",
+    )
     mock_ctx.time_remaining.return_value = float("inf")
     mock_ctx.service_method = method
 
@@ -606,7 +609,10 @@ async def test_unary_stream_timeout_cancels_hung_generator_and_closes():
         raise FakeAbortError(code, details)
 
     mock_ctx.abort = AsyncMock(side_effect=fake_abort)
-    mw = ServerStreamingErrorMiddleware()
+    mw = ExceptionMiddleware()
+
+    async def invoke_stream(req, ctx):
+        return method(req, ctx)
 
     with (
         patch(
@@ -617,7 +623,8 @@ async def test_unary_stream_timeout_cancels_hung_generator_and_closes():
     ):
         items = []
         with pytest.raises(FakeAbortError):
-            async for item in mw(method.__call__, Mock(), mock_ctx):
+            stream = await mw(invoke_stream, Mock(), mock_ctx)
+            async for item in stream:
                 items.append(item)
 
     assert len(items) == 1
@@ -722,3 +729,227 @@ async def test_serialize_response_skips_revalidation_for_matching_model():
     ):
         assert method.serialize_response(resp, mock_ctx) == "pb_msg"
     mock_p2m.assert_called_once_with(resp, mock_ctx.output_type)
+
+
+async def test_service_middleware_and_exception_handler_registration_and_copy():
+    import types
+
+    from fast_grpc.exceptions import GRPCError
+    from fast_grpc.service import Pb2Service
+
+    srv = Service("AuthSvc", "auth.proto")
+
+    @srv.middleware()
+    async def mw1(call_next, req, ctx):
+        return await call_next(req, ctx)
+
+    async def mw2(call_next, req, ctx):
+        return await call_next(req, ctx)
+
+    srv.add_middleware(mw2)
+
+    @srv.exception_handler(ValueError)
+    async def handle_value_err(exc, ctx):
+        return GRPCError(code=srv_code(), details=str(exc))
+
+    def srv_code():
+        import grpc
+
+        return grpc.StatusCode.INVALID_ARGUMENT
+
+    with pytest.raises(TypeError, match="Exception"):
+        srv.add_exception_handler(int, handle_value_err)  # type: ignore[arg-type]
+
+    assert srv.middlewares == [mw1, mw2]
+    assert srv.exception_handlers == {ValueError: handle_value_err}
+
+    copied = srv.copy()
+    assert copied.middlewares == [mw1, mw2]
+    assert copied.middlewares is not srv.middlewares
+    assert copied.exception_handlers == {ValueError: handle_value_err}
+    assert copied.exception_handlers is not srv.exception_handlers
+
+    copied.middlewares.append(lambda *a: None)
+    copied.exception_handlers[RuntimeError] = handle_value_err
+    assert len(srv.middlewares) == 2
+    assert RuntimeError not in srv.exception_handlers
+
+    pb2_srv = Pb2Service(
+        "AuthSvc", types.ModuleType("a_pb2"), types.ModuleType("a_pb2_grpc")
+    )
+    pb2_srv.add_middleware(mw1)
+    pb2_srv.add_exception_handler(ValueError, handle_value_err)
+    pb2_copy = pb2_srv.copy()
+    assert pb2_copy.middlewares == [mw1]
+    assert pb2_copy.middlewares is not pb2_srv.middlewares
+    assert pb2_copy.exception_handlers == {ValueError: handle_value_err}
+    assert pb2_copy.exception_handlers is not pb2_srv.exception_handlers
+
+
+async def test_serialize_response_wraps_validation_error_in_response_validation_error():
+    from unittest.mock import Mock
+
+    from pydantic import ValidationError
+
+    from fast_grpc.exceptions import ResponseValidationError
+    from fast_grpc.service import UnaryUnaryMethod
+
+    async def endpoint(request: RequestModel) -> ResponseModel:
+        return ResponseModel(reply="ok")
+
+    method = UnaryUnaryMethod(endpoint=endpoint)
+    mock_ctx = Mock(output_type=type("DummyPB", (), {}))
+
+    with pytest.raises(ResponseValidationError) as exc_info:
+        method.serialize_response({"reply": 123}, mock_ctx)
+    assert isinstance(exc_info.value.validation_error, ValidationError)
+
+
+async def test_unified_middleware_wraps_both_unary_and_streaming_via_single_list():
+    from unittest.mock import MagicMock, Mock
+
+    from google.protobuf import descriptor_pool
+
+    from fast_grpc.descriptor import register_file_schema
+    from fast_grpc.schema import SchemaBuilder
+    from fast_grpc.service import bind_service_with_descriptor, make_grpc_service_from_methods
+
+    calls: list[str] = []
+
+    async def unified_mw(call_next, request, context):
+        calls.append(f"mw:{context.service_method.name}:{context.is_server_streaming}")
+        return await call_next(request, context)
+
+    srv = Service("UnifiedSvc", "unified.proto")
+
+    @srv.unary_unary()
+    async def echo(request: RequestModel) -> ResponseModel:
+        calls.append("endpoint:echo")
+        return ResponseModel(reply=request.message)
+
+    @srv.unary_stream()
+    async def watch(request: RequestModel) -> AsyncIterator[ResponseModel]:
+        calls.append("endpoint:watch")
+        yield ResponseModel(reply=request.message)
+
+    file_schema = (
+        SchemaBuilder("unified", file_name="unified.proto").add_service(srv).build()
+    )
+    pool = descriptor_pool.DescriptorPool()
+    fd = register_file_schema(pool, file_schema)
+    sd = fd.services_by_name["UnifiedSvc"]
+    req_cls = pool.FindMessageTypeByName("unified.RequestModel")
+    from google.protobuf import message_factory
+
+    pb_req_cls = message_factory.GetMessageClass(req_cls)
+
+    fake_server = Mock()
+    bound = bind_service_with_descriptor(
+        srv, fake_server, sd, pool, middlewares=[unified_mw]
+    )
+    assert bound is not None
+    handlers = fake_server.add_generic_rpc_handlers.call_args.args[0][0]._method_handlers
+
+    grpc_ctx = MagicMock()
+    grpc_ctx.invocation_metadata.return_value = []
+    grpc_ctx.time_remaining.return_value = None
+
+    unary_resp = await handlers["/unified.UnifiedSvc/Echo"].unary_unary(
+        pb_req_cls(message="hi"), grpc_ctx
+    )
+    assert unary_resp.reply == "hi"
+
+    stream_items = [
+        item
+        async for item in handlers["/unified.UnifiedSvc/Watch"].unary_stream(
+            pb_req_cls(message="stream"), grpc_ctx
+        )
+    ]
+    assert [x.reply for x in stream_items] == ["stream"]
+    assert calls == [
+        "mw:Echo:False",
+        "endpoint:echo",
+        "mw:Watch:True",
+        "endpoint:watch",
+    ]
+
+    # Also verify make_grpc_service_from_methods with single middlewares argument
+    calls.clear()
+    mock_pb2 = MagicMock()
+    mock_pb2.DESCRIPTOR = fd
+
+    class DummyInterface:
+        pass
+
+    servicer_cls = make_grpc_service_from_methods(
+        mock_pb2,
+        "UnifiedSvc",
+        DummyInterface,
+        srv.methods,
+        middlewares=[unified_mw],
+    )
+    inst = servicer_cls()
+    unary_resp2 = await inst.Echo(pb_req_cls(message="hi2"), grpc_ctx)
+    assert unary_resp2.reply == "hi2"
+    stream_items2 = [
+        item async for item in inst.Watch(pb_req_cls(message="stream2"), grpc_ctx)
+    ]
+    assert [x.reply for x in stream_items2] == ["stream2"]
+    assert calls == [
+        "mw:Echo:False",
+        "endpoint:echo",
+        "mw:Watch:True",
+        "endpoint:watch",
+    ]
+
+
+async def test_method_call_does_not_log_request_payload(caplog):
+    import logging
+    from unittest.mock import Mock
+
+    from google.protobuf import descriptor_pool, message_factory
+
+    from fast_grpc.context import ServiceContext
+    from fast_grpc.descriptor import register_file_schema
+    from fast_grpc.schema import SchemaBuilder
+
+    srv = Service("LogSvc", "logsvc.proto")
+
+    @srv.unary_unary()
+    async def secret_unary(request: RequestModel) -> ResponseModel:
+        return ResponseModel(reply="ok")
+
+    @srv.unary_stream()
+    async def secret_stream(request: RequestModel) -> AsyncIterator[ResponseModel]:
+        yield ResponseModel(reply="ok")
+
+    fd = register_file_schema(
+        descriptor_pool.DescriptorPool(),
+        SchemaBuilder("logsvc", file_name="logsvc.proto").add_service(srv).build(),
+    )
+    sd = fd.services_by_name["LogSvc"]
+    req_pb_cls = message_factory.GetMessageClass(sd.methods_by_name["SecretUnary"].input_type)
+    grpc_ctx = Mock()
+    grpc_ctx.time_remaining.return_value = None
+
+    with caplog.at_level(logging.INFO, logger="fast_grpc"):
+        u_ctx = ServiceContext(
+            grpc_ctx, srv.methods["SecretUnary"], sd.methods_by_name["SecretUnary"]
+        )
+        await srv.methods["SecretUnary"](
+            req_pb_cls(message="TOP_SECRET_PASSWORD_123"), u_ctx
+        )
+
+        s_ctx = ServiceContext(
+            grpc_ctx, srv.methods["SecretStream"], sd.methods_by_name["SecretStream"]
+        )
+        _ = [
+            x
+            async for x in srv.methods["SecretStream"](
+                req_pb_cls(message="TOP_SECRET_PASSWORD_456"), s_ctx
+            )
+        ]
+
+    assert "TOP_SECRET_PASSWORD_123" not in caplog.text
+    assert "TOP_SECRET_PASSWORD_456" not in caplog.text
+    assert "GRPC invoke" not in caplog.text

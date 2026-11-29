@@ -1,8 +1,10 @@
 import asyncio
 import functools
 import inspect
+import logging
 import math
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -24,11 +26,11 @@ from google.protobuf import message_factory
 from google.protobuf.descriptor import ServiceDescriptor
 from google.protobuf.descriptor_pool import DescriptorPool
 from google.protobuf.message import Message
-from logzero import logger
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from fast_grpc.context import ServiceContext
 from fast_grpc.descriptor import register_file_schema, seed_file_descriptor
+from fast_grpc.exceptions import ExceptionHandler, ResponseValidationError
 from fast_grpc.schema import SchemaBuilder
 from fast_grpc.utils import (
     dict_to_message,
@@ -36,10 +38,11 @@ from fast_grpc.utils import (
     get_typed_signature,
     import_proto_file,
     message_to_pydantic,
-    message_to_str,
     pydantic_to_message,
     snake_to_camel,
 )
+
+logger = logging.getLogger("fast_grpc.service")
 
 T = TypeVar("T")
 R = TypeVar("R")
@@ -200,9 +203,12 @@ class BaseMethod(ABC):
         if self.response_model:
             if isinstance(response, self.response_model):
                 return pydantic_to_message(response, context.output_type)
-            validated_response = self.response_model.model_validate(
-                response, from_attributes=True
-            )
+            try:
+                validated_response = self.response_model.model_validate(
+                    response, from_attributes=True
+                )
+            except ValidationError as exc:
+                raise ResponseValidationError(exc) from exc
             return pydantic_to_message(validated_response, context.output_type)
         if isinstance(response, dict):
             return dict_to_message(response, context.output_type)
@@ -231,9 +237,6 @@ class UnaryUnaryMethod(BaseMethod):
             await context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, detail)
             return None
         response = self.serialize_response(result, context)
-        logger.info(
-            f"GRPC invoke {context.service_method.name}({message_to_str(request)}) [OK] {context.elapsed_time} ms"
-        )
         return response
 
 
@@ -275,9 +278,6 @@ class UnaryStreamMethod(BaseMethod):
         finally:
             if hasattr(iterator_response, "aclose"):
                 await iterator_response.aclose()
-        logger.info(
-            f"GRPC invoke {context.service_method.name}({message_to_str(request)}) [OK] {context.elapsed_time} ms"
-        )
 
 
 class StreamStreamMethod(UnaryStreamMethod):
@@ -299,13 +299,29 @@ class BoundService:
     service_descriptor: ServiceDescriptor | None = None
 
 
+def _wrap_middlewares(
+    target: Callable[..., Any],
+    middlewares: Sequence[Callable[..., Any]],
+) -> Callable[..., Any]:
+    wrapped: Callable[..., Any] = target
+    for middleware in reversed(middlewares):
+        wrapped = functools.partial(middleware, wrapped)
+    return wrapped
+
+
+def _make_stream_invoker(method: MethodType) -> Callable[[Any, ServiceContext], Any]:
+    async def _invoke_stream(req: Any, ctx: ServiceContext) -> Any:
+        return method(req, ctx)
+
+    return _invoke_stream
+
+
 def bind_service_with_descriptor(
     service: "BaseService",
     server: Any,
     service_descriptor: ServiceDescriptor,
     pool: DescriptorPool,
-    middlewares: list[Callable[..., Any]],
-    server_streaming_middlewares: list[Callable[..., Any]],
+    middlewares: Sequence[Callable[..., Any]],
     default_timeout: float | None = None,
 ) -> BoundService | None:
     if not service.methods:
@@ -329,9 +345,7 @@ def bind_service_with_descriptor(
             effective_timeout = default_timeout
 
         if method.is_response_iterable:
-            rpc_method: Any = method.__call__
-            for middleware in reversed(server_streaming_middlewares):
-                rpc_method = functools.partial(middleware, rpc_method)
+            rpc_method = _wrap_middlewares(_make_stream_invoker(method), middlewares)
 
             async def _stream_handler(
                 request: Any,
@@ -342,8 +356,10 @@ def bind_service_with_descriptor(
                 _timeout: float | None = effective_timeout,
             ) -> AsyncGenerator[Any, None]:
                 srv_context = ServiceContext(context, _method, _md, timeout=_timeout)
-                async for response in _rpc_method(request, srv_context):
-                    yield response
+                stream = await _rpc_method(request, srv_context)
+                if stream is not None:
+                    async for response in stream:
+                        yield response
 
             if method.is_request_iterable:
                 handler = grpc.stream_stream_rpc_method_handler(
@@ -358,9 +374,7 @@ def bind_service_with_descriptor(
                     response_serializer=output_cls.SerializeToString,
                 )
         else:
-            rpc_method = method.__call__
-            for middleware in reversed(middlewares):
-                rpc_method = functools.partial(middleware, rpc_method)
+            rpc_method = _wrap_middlewares(method.__call__, middlewares)
 
             async def _unary_handler(
                 request: Any,
@@ -416,6 +430,36 @@ class BaseService(ABC):
         self.name: str = name
         self.methods: Dict[str, MethodType] = {}
         self.timeout: Optional[float] = timeout
+        self.middlewares: list[Callable[..., Any]] = []
+        self.exception_handlers: dict[type[Exception], ExceptionHandler] = {}
+
+    def add_middleware(self, middleware: Callable[..., Any]) -> None:
+        self.middlewares.append(middleware)
+
+    def middleware(self) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
+            self.add_middleware(func)
+            return func
+
+        return decorator
+
+    def add_exception_handler(
+        self, exc_class: type[Exception], handler: ExceptionHandler
+    ) -> None:
+        if not isinstance(exc_class, type) or not issubclass(exc_class, Exception):
+            raise TypeError(
+                f"exc_class must be an Exception subclass, got {exc_class!r}"
+            )
+        self.exception_handlers[exc_class] = handler
+
+    def exception_handler(
+        self, exc_class: type[Exception]
+    ) -> Callable[[ExceptionHandler], ExceptionHandler]:
+        def decorator(func: ExceptionHandler) -> ExceptionHandler:
+            self.add_exception_handler(exc_class, func)
+            return func
+
+        return decorator
 
     @abstractmethod
     def import_pb_modules(self) -> tuple[Any, Any]:
@@ -436,7 +480,10 @@ class BaseService(ABC):
         return f"{self.__class__.__name__}(name={self.full_name})"
 
     def copy(self) -> "BaseService":
-        return self.__class__(self.name, timeout=self.timeout)
+        copied = self.__class__(self.name, timeout=self.timeout)
+        copied.middlewares = list(self.middlewares)
+        copied.exception_handlers = dict(self.exception_handlers)
+        return copied
 
     def add_method(
         self,
@@ -554,14 +601,14 @@ class BaseService(ABC):
     def bind_to_server(
         self,
         server: Any,
-        middlewares: list[Callable[..., Any]] | None = None,
-        server_streaming_middlewares: list[Callable[..., Any]] | None = None,
+        middlewares: Sequence[Callable[..., Any]] | None = None,
         default_timeout: float | None = None,
         *,
         descriptor_pool: DescriptorPool | None = None,
     ) -> BoundService | None:
-        _middlewares = middlewares or []
-        _server_streaming_middlewares = server_streaming_middlewares or []
+        _middlewares = (
+            list(middlewares) if middlewares is not None else list(self.middlewares)
+        )
         if not self.methods:
             logger.info(f"{self} bind_to_server [Ignored] -> no methods")
             return None
@@ -588,7 +635,6 @@ class BaseService(ABC):
             interface_class,
             self.methods,
             _middlewares,
-            _server_streaming_middlewares,
             resolved_timeouts=resolved_timeouts,
         )
         servicer_instance = servicer_class()
@@ -607,14 +653,12 @@ class BaseService(ABC):
     def add_to_server(
         self,
         server: Any,
-        middlewares: list[Callable[..., Any]] | None = None,
-        server_streaming_middlewares: list[Callable[..., Any]] | None = None,
+        middlewares: Sequence[Callable[..., Any]] | None = None,
         default_timeout: float | None = None,
     ) -> BoundService | None:
         return self.bind_to_server(
             server,
             middlewares=middlewares,
-            server_streaming_middlewares=server_streaming_middlewares,
             default_timeout=default_timeout,
         )
 
@@ -646,7 +690,10 @@ class Service(BaseService):
         return f"{self.proto}:{self.name}"
 
     def copy(self) -> "Service":
-        return self.__class__(self.name, self.proto, timeout=self.timeout)
+        copied = self.__class__(self.name, self.proto, timeout=self.timeout)
+        copied.middlewares = list(self.middlewares)
+        copied.exception_handlers = dict(self.exception_handlers)
+        return copied
 
     def get_pb_full_name(self) -> str:
         proto_path = Path(self.proto or f"{self.name}.proto")
@@ -656,8 +703,7 @@ class Service(BaseService):
     def bind_to_server(
         self,
         server: Any,
-        middlewares: list[Callable[..., Any]] | None = None,
-        server_streaming_middlewares: list[Callable[..., Any]] | None = None,
+        middlewares: Sequence[Callable[..., Any]] | None = None,
         default_timeout: float | None = None,
         *,
         descriptor_pool: DescriptorPool | None = None,
@@ -668,6 +714,9 @@ class Service(BaseService):
             logger.info(f"{self} bind_to_server [Ignored] -> no methods")
             return None
 
+        _middlewares = (
+            list(middlewares) if middlewares is not None else list(self.middlewares)
+        )
         proto_path = Path(self.proto or f"{self.name}.proto")
         file_schema = (
             SchemaBuilder(
@@ -687,8 +736,7 @@ class Service(BaseService):
             server,
             service_descriptor,
             pool,
-            middlewares or [],
-            server_streaming_middlewares or [],
+            _middlewares,
             default_timeout=default_timeout,
         )
 
@@ -722,9 +770,12 @@ class Pb2Service(BaseService):
         return f"{self.pb2_module.__name__}:{self.name}"
 
     def copy(self) -> "Pb2Service":
-        return self.__class__(
+        copied = self.__class__(
             self.name, self.pb2_module, self.pb2_grpc_module, timeout=self.timeout
         )
+        copied.middlewares = list(self.middlewares)
+        copied.exception_handlers = dict(self.exception_handlers)
+        return copied
 
 
 def make_grpc_service_from_methods(
@@ -732,8 +783,7 @@ def make_grpc_service_from_methods(
     service_name: str,
     interface_class: type,
     methods: Dict[str, MethodType],
-    middlewares: list[Callable[..., Any]],
-    server_streaming_middlewares: list[Callable[..., Any]],
+    middlewares: Sequence[Callable[..., Any]],
     resolved_timeouts: dict[str, float | None] | None = None,
 ) -> type:
     def create_method(method: MethodType) -> Any:
@@ -746,9 +796,7 @@ def make_grpc_service_from_methods(
             else method.timeout
         )
         if method.is_response_iterable:
-            rpc_method: Any = method.__call__
-            for middleware in reversed(server_streaming_middlewares):
-                rpc_method = functools.partial(middleware, rpc_method)
+            rpc_method = _wrap_middlewares(_make_stream_invoker(method), middlewares)
 
             async def service_iterable_method(
                 self: Any, request: Any, context: Any
@@ -756,15 +804,15 @@ def make_grpc_service_from_methods(
                 srv_context = ServiceContext(
                     context, method, method_descriptor, timeout=effective_timeout
                 )
-                async for response in rpc_method(request, srv_context):
-                    yield response
+                stream = await rpc_method(request, srv_context)
+                if stream is not None:
+                    async for response in stream:
+                        yield response
 
             service_iterable_method.__name__ = method.name
             return service_iterable_method
         else:
-            rpc_method = method.__call__
-            for middleware in reversed(middlewares):
-                rpc_method = functools.partial(middleware, rpc_method)
+            rpc_method = _wrap_middlewares(method.__call__, middlewares)
 
             async def service_method(self: Any, request: Any, context: Any) -> Any:
                 srv_context = ServiceContext(
