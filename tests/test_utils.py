@@ -215,3 +215,26 @@ def test_import_proto_file_module_names_without_py_suffix(tmp_path):
     pb2, pb2_grpc = import_proto_file(proto)
     assert pb2.__name__ == "sample_pb2"
     assert pb2_grpc.__name__ == "sample_pb2_grpc"
+
+
+def test_protoc_compile_single_file_ignores_broken_sibling_and_supports_abs_path(tmp_path):
+    from fast_grpc.utils import protoc_compile
+
+    (tmp_path / "broken.proto").write_text("THIS IS INVALID PROTO SYNTAX {{{")
+    good = tmp_path / "good.proto"
+    good.write_text('syntax = "proto3";\npackage good;\nmessage Ping { string msg = 1; }\n')
+
+    protoc_compile(good, python_out=tmp_path, grpc_python_out=tmp_path)
+    assert (tmp_path / "good_pb2.py").exists()
+    assert (tmp_path / "good_pb2_grpc.py").exists()
+
+
+def test_protoc_compile_missing_grpc_tools_raises_import_error(tmp_path):
+    import pytest
+    from fast_grpc.utils import protoc_compile
+
+    good = tmp_path / "good.proto"
+    good.write_text('syntax = "proto3";\npackage good;\nmessage Ping { string msg = 1; }\n')
+    with patch("fast_grpc.utils.importlib.util.find_spec", return_value=None):
+        with pytest.raises(ImportError, match="grpcio-tools"):
+            protoc_compile(good, python_out=tmp_path, grpc_python_out=tmp_path)

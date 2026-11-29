@@ -1,9 +1,7 @@
 # -*- coding: utf-8 -*-
-import datetime
-import typing
 from enum import IntEnum
 from pathlib import Path
-from typing import Annotated, Any, Sequence, Type, get_args, get_origin
+from typing import Any, Type
 
 import grpc
 from google.protobuf.descriptor import (
@@ -15,23 +13,18 @@ from google.protobuf.descriptor import (
 from jinja2 import Template
 from pydantic import BaseModel, Field
 
+from fast_grpc.schema import (
+    EnumSchema,
+    FieldSchema,
+    FileSchema,
+    MessageSchema,
+    SchemaBuilder,
+    generate_type_name,
+)
 from fast_grpc.service import MethodMode, Service
-from fast_grpc.types import PYTHON_TO_PROTOBUF_TYPES, Empty, ProtoTag
+from fast_grpc.types import ProtoTag
 from fast_grpc.utils import camel_to_snake, protoc_compile
 
-_base_types = {
-    bytes: "bytes",
-    # int
-    int: "int32",
-    float: "float",
-    # Boolean
-    bool: "bool",
-    # Date and time
-    datetime.datetime: "string",
-    str: "string",
-}
-
-# 定义 Jinja2 模板
 PROTO_TEMPLATE = """
 syntax = "proto3";
 
@@ -111,19 +104,19 @@ class {{ service.name }}Client:
 """
 
 
-class ProtoField(BaseModel):
+class ClientProtoField(BaseModel):
     name: str
     index: int
     type: str = ""
 
     @property
-    def proto_string(self):
+    def proto_string(self) -> str:
         return f"{self.type} {self.name} = {self.index}".strip()
 
 
 class ProtoStruct(BaseModel):
     name: str
-    fields: list[ProtoField]
+    fields: list[ClientProtoField]
 
 
 class ProtoMethod(BaseModel):
@@ -148,151 +141,133 @@ class ProtoDefine(BaseModel):
     dependencies: set[str] = Field(default_factory=set)
     is_async: bool = True
 
-    def render(self, proto_template) -> str:
+    def render(self, proto_template: str) -> str:
         template = Template(proto_template)
         return template.render(proto_define=self)
 
-    def render_proto_file(self):
+    def render_proto_file(self) -> str:
         return self.render(PROTO_TEMPLATE)
 
-    def render_python_file(self, is_async=False):
+    def render_python_file(self, is_async: bool = False) -> str:
         self.is_async = is_async
         return self.render(PYTHON_TEMPLATE)
 
 
-def generate_type_name(type_: type) -> str:
-    """Generate a name for generic type by combining base name and type arguments.
-    Example: Response[User] -> UserResponse
-            Page[User] -> UserPage
-            NestedResponse[User, DataList] -> UserDataListNestedResponse
-    """
-    if not isinstance(type_, type):
-        raise ValueError(f"'{type_}' must be a type")
-    if type_ in (bytes, int, float, bool, str, datetime.datetime):
-        return type_.__name__.capitalize()
-    origin = get_origin(type_)
-    args = get_args(type_)
-    if origin is None:
-        if issubclass(type_, BaseModel):
-            # todo 字符串类型反向解析
-            metadata = type_.__pydantic_generic_metadata__
-            args = metadata["args"]
-            origin = metadata["origin"] or type_
-            type_names = [generate_type_name(t) for t in args]
-            return "".join(type_names + [origin.__name__])
-        if issubclass(type_, IntEnum):
-            return type_.__name__
-    else:
-        if issubclass(origin, Sequence):
-            return f"{generate_type_name(args[0])}List"
-        if issubclass(origin, dict):
-            return f"{generate_type_name(args[0])}{generate_type_name(args[1])}Dict"
-    raise ValueError(f"Unsupported type: {type_}")
+def _render_field_line(field: FieldSchema) -> str:
+    if field.kind == "map":
+        return f"    map<{field.map_key_type}, {field.map_value_type}> {field.name} = {field.number};"
+    if field.kind == "repeated":
+        return f"    repeated {field.proto_type} {field.name} = {field.number};"
+    prefix = "optional " if field.optional else ""
+    return f"    {prefix}{field.proto_type} {field.name} = {field.number};"
+
+
+def _render_message_block(msg: MessageSchema) -> list[str]:
+    lines = [f"message {msg.name} {{"]
+    if msg.reserved_numbers:
+        parts = [
+            str(entry) if isinstance(entry, int) else f"{entry[0]} to {entry[1]}"
+            for entry in msg.reserved_numbers
+        ]
+        lines.append(f"    reserved {', '.join(parts)};")
+    if msg.reserved_names:
+        quoted = ", ".join(f'"{name}"' for name in msg.reserved_names)
+        lines.append(f"    reserved {quoted};")
+    for field in msg.fields:
+        lines.append(_render_field_line(field))
+    for oneof in msg.oneofs:
+        lines.append(f"    oneof {oneof.name} {{")
+        for bf in oneof.fields:
+            lines.append(f"        {bf.proto_type} {bf.name} = {bf.number};")
+        lines.append("    }")
+    lines.append("}")
+    return lines
+
+
+def render_proto_file(file_schema: FileSchema) -> str:
+    """Render a FileSchema IR into deterministic proto3 syntax text."""
+    lines: list[str] = ['syntax = "proto3";']
+    if file_schema.package:
+        lines.extend(["", f"package {file_schema.package};"])
+    if file_schema.dependencies:
+        lines.append("")
+        for dep in file_schema.dependencies:
+            lines.append(f'import "{dep}";')
+
+    for enum_schema in file_schema.enums.values():
+        lines.append("")
+        lines.append(f"enum {enum_schema.name} {{")
+        for val in enum_schema.values:
+            lines.append(f"    {val.name} = {val.number};")
+        lines.append("}")
+
+    for msg_schema in file_schema.messages.values():
+        lines.append("")
+        lines.extend(_render_message_block(msg_schema))
+
+    for svc_schema in file_schema.services:
+        lines.append("")
+        lines.append(f"service {svc_schema.name} {{")
+        for method in svc_schema.methods:
+            req = (
+                f"stream {method.input_type}"
+                if method.client_streaming
+                else method.input_type
+            )
+            resp = (
+                f"stream {method.output_type}"
+                if method.server_streaming
+                else method.output_type
+            )
+            lines.append(f"    rpc {method.name}({req}) returns ({resp});")
+        lines.append("}")
+
+    return "\n".join(lines) + "\n"
 
 
 class ProtoBuilder:
-    def __init__(self, package: str, type_mapping: dict[type, ProtoTag] | None = None):
-        self._proto_define = ProtoDefine(
-            package=package, services=[], messages={}, enums={}
-        )
-        self._services: list[Service] = []
-        self._type_mapping = dict(PYTHON_TO_PROTOBUF_TYPES)
-        if type_mapping:
-            self._type_mapping.update(type_mapping)
+    """Compatibility facade delegating schema construction to SchemaBuilder."""
 
-    def add_service(self, service: Service):
-        self._services.append(service)
+    def __init__(
+        self,
+        package: str,
+        type_mapping: dict[type, ProtoTag] | None = None,
+        *,
+        file_name: str | None = None,
+        strict_field_numbers: bool = False,
+    ):
+        self._schema_builder = SchemaBuilder(
+            package,
+            file_name=file_name,
+            type_mapping=type_mapping,
+            strict_field_numbers=strict_field_numbers,
+        )
+
+    def add_service(self, service: Service) -> "ProtoBuilder":
+        self._schema_builder.add_service(service)
         return self
 
-    def _process_services(self, service: Service):
-        srv = ProtoService(name=service.name, methods=[])
-        self._proto_define.services.append(srv)
-        for name, method in service.methods.items():
-            request = self.convert_message(method.request_model or Empty)
-            response = self.convert_message(method.response_model or Empty)
-            proto_method = ProtoMethod(
-                name=name, request=request.name, response=response.name
-            )
-            if method.mode in {MethodMode.STREAM_UNARY, MethodMode.STREAM_STREAM}:
-                proto_method.request = f"stream {proto_method.request}"
-            if method.mode in {MethodMode.UNARY_STREAM, MethodMode.STREAM_STREAM}:
-                proto_method.response = f"stream {proto_method.response}"
-            srv.methods.append(proto_method)
+    def get_proto(self) -> FileSchema:
+        return self._schema_builder.build()
 
-    def get_proto(self):
-        for service in self._services:
-            self._process_services(service)
-        self._services.clear()
-        return self._proto_define
+    def convert_message(self, schema: Type[BaseModel]) -> MessageSchema:
+        return self._schema_builder.convert_message(schema)
 
-    def convert_message(self, schema: Type[BaseModel]) -> ProtoStruct:
-        if schema in self._proto_define.messages:
-            return self._proto_define.messages[schema]
-        message = ProtoStruct(name=generate_type_name(schema), fields=[])
-        for i, (name, field) in enumerate(schema.model_fields.items(), 1):
-            if field.metadata:
-                _args = (field.annotation,) + tuple(field.metadata)
-                field_type = Annotated[_args]  # type: ignore
-            else:
-                field_type = field.annotation  # type: ignore
-            type_name = self._get_type_name(field_type)
-            message.fields.append(ProtoField(name=name, type=type_name, index=i))
-        self._proto_define.messages[schema] = message
-        return message
-
-    def convert_enum(self, schema: Type[IntEnum]):
-        if schema in self._proto_define.enums:
-            return self._proto_define.enums[schema]
-        member_prefix = camel_to_snake(schema.__name__).upper()
-        enum_struct = ProtoStruct(
-            name=schema.__name__,
-            fields=[
-                ProtoField(
-                    name=member.name
-                    if member.name.startswith(member_prefix)
-                    else f"{member_prefix}_{member.name}",
-                    index=member.value,
-                )
-                for member in schema
-            ],
-        )
-        self._proto_define.enums[schema] = enum_struct
-        return enum_struct
+    def convert_enum(self, schema: Type[IntEnum]) -> EnumSchema:
+        return self._schema_builder.convert_enum(schema)
 
     def _get_type_name(self, type_: Any) -> str:
         if isinstance(type_, str):
             return type_
-        if type_ in self._type_mapping:
-            tag = self._type_mapping[type_]
-            self._proto_define.dependencies.add(tag.package)
-            return tag.name
-        origin = get_origin(type_)
-        if origin is None and not isinstance(type_, type):
-            raise ValueError(f"Unsupported type: {type_}")
-        if origin is None and isinstance(type_, type):
-            if issubclass(type_, BaseModel):
-                message = self.convert_message(type_)
-                return message.name
-            if issubclass(type_, IntEnum):
-                struct = self.convert_enum(type_)
-                return struct.name
-        args = get_args(type_)
-        if origin is typing.Annotated:
-            for tag in args[1:]:
-                if isinstance(tag, ProtoTag):
-                    self._proto_define.dependencies.add(tag.package)
-                    return tag.name
-            return self._get_type_name(args[0])
-        if origin is typing.Union:
-            _args = [i for i in args if i is not type(None)]
-            return self._get_type_name(_args[0])
-        if issubclass(origin, Sequence):
-            return f"repeated {self._get_type_name(args[0])}"
-        if issubclass(origin, dict):
-            return (
-                f"map <{self._get_type_name(args[0])}, {self._get_type_name(args[1])}>"
-            )
-        raise ValueError(f"Unsupported type: {type_}")
+        entries, _ = self._schema_builder._build_field_entries(
+            "ProtoBuilder", "field", type_, ()
+        )
+        entry = entries[0]
+        if entry.kind == "repeated":
+            return f"repeated {entry.proto_type}"
+        if entry.kind == "map":
+            return f"map <{entry.map_key_type}, {entry.map_value_type}>"
+        return entry.proto_type
 
 
 class ClientBuilder:
@@ -305,7 +280,7 @@ class ClientBuilder:
         self._processed_messages: list[Any] = []
         self._processing_stack: set[Any] = set()
 
-    def get_proto(self):
+    def get_proto(self) -> ProtoDefine:
         for service in self.pb2.DESCRIPTOR.services_by_name.values():
             self.add_service(service)
         messages = {}
@@ -315,7 +290,7 @@ class ClientBuilder:
         self._proto_define.messages = messages
         return self._proto_define
 
-    def add_service(self, service: ServiceDescriptor):
+    def add_service(self, service: ServiceDescriptor) -> "ClientBuilder":
         srv = ProtoService(name=service.name, methods=[])
         self._proto_define.services.append(srv)
         for name, method in service.methods_by_name.items():
@@ -351,12 +326,12 @@ class ClientBuilder:
         self._processing_stack.add(message)
         for i, field in enumerate(message.fields):
             type_name = self._get_type_name(field)
-            schema.fields.append(ProtoField(name=field.name, type=type_name, index=i))
+            schema.fields.append(ClientProtoField(name=field.name, type=type_name, index=i))
         self._processing_stack.remove(message)
         self._processed_messages.append(message)
         return schema
 
-    def convert_enum(self, enum_meta: EnumDescriptor):
+    def convert_enum(self, enum_meta: EnumDescriptor) -> ProtoStruct:
         if enum_meta in self._proto_define.enums:
             return self._proto_define.enums[enum_meta]
         name = self._gen_class_name(enum_meta.full_name)
@@ -364,7 +339,7 @@ class ClientBuilder:
         enum_struct = ProtoStruct(
             name=name,
             fields=[
-                ProtoField(
+                ClientProtoField(
                     name=name.removeprefix(member_prefix).removeprefix("_"),
                     index=value.index,
                 )
@@ -375,14 +350,11 @@ class ClientBuilder:
         return enum_struct
 
     def _get_type_name(self, field: FieldDescriptor) -> str:
-        # 先检查是否是 map 类型
         if field.message_type and field.message_type.GetOptions().map_entry:
-            # 处理 map 类型
             key_type = self._get_type_name(field.message_type.fields_by_name["key"])
             value_type = self._get_type_name(field.message_type.fields_by_name["value"])
             return f"dict[{key_type}, {value_type}]"
 
-        # 获取基础类型
         def get_base_type() -> str:
             if field.type == FieldDescriptor.TYPE_MESSAGE:
                 message = self.convert_message(field.message_type)
@@ -394,10 +366,8 @@ class ClientBuilder:
                 return struct.name
 
             type_map = {
-                # 浮点数类型统一用 float
                 FieldDescriptor.TYPE_DOUBLE: "float",
                 FieldDescriptor.TYPE_FLOAT: "float",
-                # 整数类型统一用 int
                 FieldDescriptor.TYPE_INT64: "int",
                 FieldDescriptor.TYPE_UINT64: "int",
                 FieldDescriptor.TYPE_INT32: "int",
@@ -408,7 +378,6 @@ class ClientBuilder:
                 FieldDescriptor.TYPE_SFIXED64: "int",
                 FieldDescriptor.TYPE_SINT32: "int",
                 FieldDescriptor.TYPE_SINT64: "int",
-                # 其他基本类型保持不变
                 FieldDescriptor.TYPE_BOOL: "bool",
                 FieldDescriptor.TYPE_STRING: "str",
                 FieldDescriptor.TYPE_BYTES: "bytes",
@@ -421,15 +390,30 @@ class ClientBuilder:
 
         base_type = get_base_type()
 
-        # 处理普通的 repeated 字段
         if field.label == FieldDescriptor.LABEL_REPEATED:
             return f"list[{base_type}]"
 
         return base_type
 
 
-def proto_to_python_client(proto_path: str, is_async=False):
+def proto_to_python_client(proto_path: str, is_async: bool = False) -> str:
     protoc_compile(Path(proto_path))
     builder = ClientBuilder(proto_path)
     proto_define = builder.get_proto()
     return proto_define.render_python_file(is_async)
+
+
+__all__ = [
+    "ClientBuilder",
+    "ClientProtoField",
+    "PROTO_TEMPLATE",
+    "PYTHON_TEMPLATE",
+    "ProtoBuilder",
+    "ProtoDefine",
+    "ProtoMethod",
+    "ProtoService",
+    "ProtoStruct",
+    "generate_type_name",
+    "proto_to_python_client",
+    "render_proto_file",
+]

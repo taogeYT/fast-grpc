@@ -128,6 +128,11 @@ class FileSchema:
     messages: dict[str, MessageSchema]
     services: tuple[ServiceSchema, ...]
 
+    def render_proto_file(self) -> str:
+        from fast_grpc.proto import render_proto_file
+
+        return render_proto_file(self)
+
 
 def _is_union_origin(origin: Any) -> bool:
     return origin is typing.Union or origin is types.UnionType

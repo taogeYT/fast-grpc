@@ -207,23 +207,43 @@ def get_typed_signature(call: Callable[..., Any]) -> inspect.Signature:
 
 def protoc_compile(
     proto: Path,
-    python_out=".",
-    grpc_python_out=".",
-    proto_paths: Optional[Sequence[str]] = None,
+    python_out: str | Path = ".",
+    grpc_python_out: str | Path = ".",
+    proto_paths: Optional[Sequence[str | Path]] = None,
     generate_mypy: bool = False,
-):
-    """
-    python -m grpc_tools.protoc --python_out=. --grpc_python_out=. --mypy_out=. -I. demo.proto
-    """
+) -> None:
+    """Compile a .proto file or directory of .proto files using grpc_tools.protoc."""
+    if importlib.util.find_spec("grpc_tools") is None:
+        raise ImportError(
+            "Compiling proto files requires grpcio-tools. "
+            "Install it with: pip install 'python-fast-grpc[tools]'"
+        )
     if not proto.exists():
         raise FileNotFoundError(f"Proto file or directory '{proto}' not found")
+
     if proto.is_file():
-        proto_dir = proto.parent
+        proto_files = [str(proto)]
+        default_include = str(proto.parent)
     else:
-        proto_dir = proto
-    proto_files = [
-        str(f) for f in proto_dir.iterdir() if f.is_file() and f.name.endswith(".proto")
-    ]
+        proto_files = sorted(
+            str(f) for f in proto.iterdir() if f.is_file() and f.name.endswith(".proto")
+        )
+        default_include = str(proto)
+
+    if not proto_files:
+        return
+
+    Path(python_out).mkdir(parents=True, exist_ok=True)
+    Path(grpc_python_out).mkdir(parents=True, exist_ok=True)
+
+    raw_includes: list[str] = []
+    if proto_paths is not None:
+        raw_includes.extend(str(p) for p in proto_paths)
+    raw_includes.append(default_include)
+    if not proto.is_absolute():
+        raw_includes.append(".")
+    deduped_includes = list(dict.fromkeys(raw_includes))
+
     protoc_args = [
         sys.executable,
         "-m",
@@ -233,13 +253,20 @@ def protoc_compile(
     ]
     if generate_mypy:
         protoc_args.append(f"--mypy_out={python_out}")
-    protoc_args.append("-I.")
-    if proto_paths is not None:
-        protoc_args.extend([f"-I{p}" for p in proto_paths])
-    for file in proto_files:
-        protoc_args.append(file)
-    status_code = subprocess.call(protoc_args)
-    if status_code != 0:
-        logger.error(f"Command `{' '.join(protoc_args)}` [Err] {status_code=}")
-        raise RuntimeError("Protobuf compilation failed")
+    for inc in deduped_includes:
+        protoc_args.append(f"-I{inc}")
+    protoc_args.extend(proto_files)
+
+    result = subprocess.run(protoc_args, capture_output=True, text=True)
+    if result.returncode != 0:
+        stderr = result.stderr.strip()
+        logger.error(
+            f"Command `{' '.join(protoc_args)}` [Err] returncode={result.returncode}"
+            + (f" stderr={stderr}" if stderr else "")
+        )
+        raise RuntimeError(
+            f"Protobuf compilation failed: {stderr}"
+            if stderr
+            else "Protobuf compilation failed"
+        )
     logger.info(f"Compiled {proto} success")
