@@ -17,6 +17,7 @@ from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 from pydantic import ValidationError
 
+from fast_grpc.codec import _is_map_field, _is_repeated_field
 from fast_grpc.context import ServiceContext
 from fast_grpc.exceptions import ExceptionHandler, GRPCError, ResponseValidationError
 
@@ -60,15 +61,6 @@ async def _close_stream(stream: Any) -> None:
         await aclose()
 
 
-def _is_map_field(field: FieldDescriptor) -> bool:
-    return bool(
-        field.label == FieldDescriptor.LABEL_REPEATED
-        and field.type == FieldDescriptor.TYPE_MESSAGE
-        and field.message_type is not None
-        and field.message_type.GetOptions().map_entry
-    )
-
-
 def _redact_value(
     field: FieldDescriptor,
     value: Any,
@@ -103,7 +95,7 @@ def _redact_proto_message(
                 else:
                     map_out[k] = _redact_value(val_field, v, redact_set)
             redacted[field.name] = map_out
-        elif field.label == FieldDescriptor.LABEL_REPEATED:
+        elif _is_repeated_field(field):
             redacted[field.name] = [
                 _redact_value(field, item, redact_set) for item in value
             ]

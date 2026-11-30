@@ -167,9 +167,18 @@ def _extract_map_value_model(
     return None
 
 
+def _is_repeated_field(field: FieldDescriptor) -> bool:
+    is_rep = getattr(field, "is_repeated", None)
+    if is_rep is not None:
+        return bool(is_rep)
+    return bool(
+        getattr(field, "label", None) == getattr(FieldDescriptor, "LABEL_REPEATED", 3)
+    )
+
+
 def _is_map_field(field: FieldDescriptor) -> bool:
     return bool(
-        field.label == FieldDescriptor.LABEL_REPEATED
+        _is_repeated_field(field)
         and field.type == FieldDescriptor.TYPE_MESSAGE
         and field.message_type is not None
         and field.message_type.GetOptions().map_entry
@@ -409,7 +418,7 @@ def _populate_message(source: BaseModel | dict[str, Any], msg: Message) -> Messa
             continue
         if _is_map_field(field):
             _populate_map_field(msg, field, val)
-        elif field.label == FieldDescriptor.LABEL_REPEATED:
+        elif _is_repeated_field(field):
             _populate_repeated_field(msg, field, val)
         else:
             _populate_single_field(msg, field, val)
@@ -500,7 +509,7 @@ def _decode_message_to_dict(
             else:
                 data[field.name] = dict(raw_map)
 
-        elif field.label == FieldDescriptor.LABEL_REPEATED:
+        elif _is_repeated_field(field):
             raw_list = getattr(message, field.name)
             if field.type == FieldDescriptor.TYPE_MESSAGE:
                 if field.message_type.full_name == _TIMESTAMP_FULL_NAME:

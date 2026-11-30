@@ -169,3 +169,33 @@ def test_dict_to_message_handles_bytes_datetime_and_nested():
     pb = dict_to_message({"raw": b"abcd", "ts": dt, "ignored_extra": 123}, cls)
     assert pb.raw == b"abcd"
     assert pb.ts.ToDatetime() == dt
+
+
+def test_protobuf7_descriptor_without_label_attribute():
+    from fast_grpc.codec import _is_map_field, _is_repeated_field
+
+    class Box(BaseModel):
+        tags: Annotated[list[str], ProtoField(1)] = []
+        attrs: Annotated[dict[str, int], ProtoField(2)] = {}
+        name: Annotated[str, ProtoField(3)] = ""
+
+    cls = _compile_cls(Box)
+
+    class _NoLabelDescriptor:
+        def __init__(self, inner):
+            self._inner = inner
+
+        def __getattr__(self, item: str):
+            if item == "label":
+                raise AttributeError("FieldDescriptor has no attribute 'label'")
+            return getattr(self._inner, item)
+
+    tags_fd = _NoLabelDescriptor(cls.DESCRIPTOR.fields_by_name["tags"])
+    attrs_fd = _NoLabelDescriptor(cls.DESCRIPTOR.fields_by_name["attrs"])
+    name_fd = _NoLabelDescriptor(cls.DESCRIPTOR.fields_by_name["name"])
+
+    assert _is_repeated_field(tags_fd) is True  # type: ignore[arg-type]
+    assert _is_repeated_field(name_fd) is False  # type: ignore[arg-type]
+    assert _is_map_field(attrs_fd) is True  # type: ignore[arg-type]
+    assert _is_map_field(tags_fd) is False  # type: ignore[arg-type]
+

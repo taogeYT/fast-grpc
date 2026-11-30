@@ -28,6 +28,7 @@ from fast_grpc.codec import (
     _TIMESTAMP_FULL_NAME,
     _is_map_field,
     _is_real_oneof,
+    _is_repeated_field,
 )
 from fast_grpc.descriptor import register_file_schema
 from fast_grpc.schema import FileSchema
@@ -391,7 +392,7 @@ class ClientGenerator:
                 )
                 uses_field = True
                 return f"    {fname}: dict[{key_type}, {val_type}] = Field(default_factory=dict)"
-            if field.is_repeated:
+            if _is_repeated_field(field):
                 elem_type, _, _ = _field_type_spec(field)
                 uses_field = True
                 return f"    {fname}: list[{elem_type}] = Field(default_factory=list)"
