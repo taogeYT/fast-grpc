@@ -1,0 +1,1970 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Fast to Code gRPC in Python">
+      
+      
+      
+        <link rel="canonical" href="https://taogeYT.github.io/fast-grpc/superpowers/specs/2026-11-29-stage3-middleware-errors-observability-design/">
+      
+      
+        <link rel="prev" href="../2026-11-29-stage2-schema-and-runtime-decoupling-design/">
+      
+      
+        <link rel="next" href="../2026-11-30-stage4-client-generator-design/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Stage 3 Design: Unified Middleware, Customizable Exception Mapping, & Standard Observability - FastGRPC</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#stage-3-design-unified-middleware-customizable-exception-mapping-standard-observability" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="FastGRPC" class="md-header__button md-logo" aria-label="FastGRPC" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            FastGRPC
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Stage 3 Design: Unified Middleware, Customizable Exception Mapping, &amp; Standard Observability
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/taogeYT/fast-grpc" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    taogeYT/fast-grpc
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="FastGRPC" class="md-nav__button md-logo" aria-label="FastGRPC" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    FastGRPC
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/taogeYT/fast-grpc" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    taogeYT/fast-grpc
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Superpowers
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Superpowers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_1" id="__nav_2_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plans
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Plans
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/2026-05-11-production-readiness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Production Readiness Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/2026-11-29-stage1-runtime-reliability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 1: Runtime Reliability &amp; Core Foundation Hardening Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/2026-11-29-stage2-schema-and-runtime-decoupling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 2: Build/Runtime Decoupling &amp; Schema Evolution Engine Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/2026-11-30-stage3-middleware-errors-observability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 3: Unified Middleware, Customizable Exception Mapping, &amp; Standard Observability Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/2026-11-30-stage4-client-generator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 4: Production-Grade Python gRPC Client &amp; Self-Contained Code Generator Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specs
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Specs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-05-11-production-readiness-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Production Readiness Design
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-29-stage1-runtime-reliability-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 1 Design: Runtime Reliability &amp; Core Foundation Hardening
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-29-stage2-schema-and-runtime-decoupling-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 2 Design: Build/Runtime Decoupling &amp; Protobuf/Pydantic Schema Evolution Engine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 3 Design: Unified Middleware, Customizable Exception Mapping, &amp; Standard Observability
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 3 Design: Unified Middleware, Customizable Exception Mapping, &amp; Standard Observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-intent-why" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Intent &amp; Why
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Intent &amp; Why">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#4-stage-roadmap-position" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4-Stage Roadmap Position
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-goals-non-goals-and-anti-goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Goals, Non-Goals, and Anti-Goals
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Goals, Non-Goals, and Anti-Goals">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Goals
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#non-goals-deferred-to-stage-4-or-later" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Non-Goals (Deferred to Stage 4 or Later)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#anti-goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Anti-Goals
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-constraints-breaking-changes-policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Constraints &amp; Breaking Changes Policy
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Constraints &amp; Breaking Changes Policy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#dependency-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependency Changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#intentional-10-breaking-changes-in-stage-3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Intentional 1.0 Breaking Changes in Stage 3
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-approaches-considered" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Approaches Considered
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Approaches Considered">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#approach-1-unified-high-level-middleware-single-signature-across-all-4-rpc-modes-native-grpcaioserverinterceptor-passthrough-selected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 1: Unified High-Level Middleware (Single Signature Across All 4 RPC Modes) + Native grpc.aio.ServerInterceptor Passthrough (Selected)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#approach-2-pure-grpcaioserverinterceptor-only-drop-custom-middleware" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 2: Pure grpc.aio.ServerInterceptor Only (Drop Custom Middleware)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#approach-3-keep-dual-unarystreaming-middleware-lists-add-service-copies-error-map" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 3: Keep Dual Unary/Streaming Middleware Lists, Add Service Copies &amp; Error Map
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-detailed-architecture-design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Detailed Architecture Design
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Detailed Architecture Design">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-execution-onion-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 Execution Onion Order
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-module-1-fast_grpcexceptionspy-new" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 Module 1: fast_grpc/exceptions.py (New)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-module-2-fast_grpccontextpy-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 Module 2: fast_grpc/context.py Updates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#54-module-3-fast_grpcmiddlewarepy-redesigned" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.4 Module 3: fast_grpc/middleware.py (Redesigned)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5.4 Module 3: fast_grpc/middleware.py (Redesigned)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#basemiddleware" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BaseMiddleware
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#exceptionmiddlewarebasemiddleware" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ExceptionMiddleware(BaseMiddleware)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#accesslogmiddlewarebasemiddleware-payload-redaction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AccessLogMiddleware(BaseMiddleware) &amp; Payload Redaction
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#55-module-4-service-app-server-logging-integration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.5 Module 4: Service, App, Server, &amp; Logging Integration
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5.5 Module 4: Service, App, Server, &amp; Logging Integration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fast_grpcservicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fast_grpc/service.py
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fast_grpcapppy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fast_grpc/app.py
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fast_grpcserverpy-fast_grpcutilspy-fast_grpc__init__py" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fast_grpc/server.py, fast_grpc/utils.py, fast_grpc/__init__.py
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-testing-strategy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Testing Strategy
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. Testing Strategy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61-unit-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 Unit Tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62-real-end-to-end-integration-tests-teststest_e2epy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 Real End-to-End Integration Tests (tests/test_e2e.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-whats-left-to-the-builder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. What's Left to the Builder
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-30-stage4-client-generator-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 4 Design: Production-Grade Python gRPC Client &amp; Self-Contained Code Generator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-intent-why" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Intent &amp; Why
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Intent &amp; Why">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#4-stage-roadmap-position" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4-Stage Roadmap Position
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-goals-non-goals-and-anti-goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Goals, Non-Goals, and Anti-Goals
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Goals, Non-Goals, and Anti-Goals">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Goals
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#non-goals-deferred-to-stage-4-or-later" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Non-Goals (Deferred to Stage 4 or Later)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#anti-goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Anti-Goals
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-constraints-breaking-changes-policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Constraints &amp; Breaking Changes Policy
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Constraints &amp; Breaking Changes Policy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#dependency-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependency Changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#intentional-10-breaking-changes-in-stage-3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Intentional 1.0 Breaking Changes in Stage 3
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-approaches-considered" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Approaches Considered
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Approaches Considered">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#approach-1-unified-high-level-middleware-single-signature-across-all-4-rpc-modes-native-grpcaioserverinterceptor-passthrough-selected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 1: Unified High-Level Middleware (Single Signature Across All 4 RPC Modes) + Native grpc.aio.ServerInterceptor Passthrough (Selected)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#approach-2-pure-grpcaioserverinterceptor-only-drop-custom-middleware" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 2: Pure grpc.aio.ServerInterceptor Only (Drop Custom Middleware)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#approach-3-keep-dual-unarystreaming-middleware-lists-add-service-copies-error-map" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 3: Keep Dual Unary/Streaming Middleware Lists, Add Service Copies &amp; Error Map
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-detailed-architecture-design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Detailed Architecture Design
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Detailed Architecture Design">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-execution-onion-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 Execution Onion Order
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-module-1-fast_grpcexceptionspy-new" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 Module 1: fast_grpc/exceptions.py (New)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-module-2-fast_grpccontextpy-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 Module 2: fast_grpc/context.py Updates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#54-module-3-fast_grpcmiddlewarepy-redesigned" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.4 Module 3: fast_grpc/middleware.py (Redesigned)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5.4 Module 3: fast_grpc/middleware.py (Redesigned)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#basemiddleware" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BaseMiddleware
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#exceptionmiddlewarebasemiddleware" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ExceptionMiddleware(BaseMiddleware)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#accesslogmiddlewarebasemiddleware-payload-redaction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AccessLogMiddleware(BaseMiddleware) &amp; Payload Redaction
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#55-module-4-service-app-server-logging-integration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.5 Module 4: Service, App, Server, &amp; Logging Integration
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5.5 Module 4: Service, App, Server, &amp; Logging Integration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fast_grpcservicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fast_grpc/service.py
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fast_grpcapppy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fast_grpc/app.py
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fast_grpcserverpy-fast_grpcutilspy-fast_grpc__init__py" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fast_grpc/server.py, fast_grpc/utils.py, fast_grpc/__init__.py
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-testing-strategy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Testing Strategy
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. Testing Strategy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61-unit-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 Unit Tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62-real-end-to-end-integration-tests-teststest_e2epy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 Real End-to-End Integration Tests (tests/test_e2e.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-whats-left-to-the-builder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. What's Left to the Builder
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="stage-3-design-unified-middleware-customizable-exception-mapping-standard-observability">Stage 3 Design: Unified Middleware, Customizable Exception Mapping, &amp; Standard Observability</h1>
+<p>Date: 2026-11-29
+Status: Approved
+Target Release Line: FastGRPC 1.0 (Stage 3 of 4)</p>
+<h2 id="1-intent-why">1. Intent &amp; Why</h2>
+<p>Stages 1 and 2 hardened server reliability, introduced pure in-memory descriptors + build-time CLI, and replaced <code>ParseDict</code> with a native codec. Three cross-cutting production gaps remain before FastGRPC is ready for <code>1.0</code>:</p>
+<ol>
+<li><strong>Split middleware pipelines &amp; no service-level scoping</strong>:</li>
+<li><code>FastGRPC</code> separates middlewares into <code>_middlewares</code> and <code>_server_streaming_middlewares</code> (<code>is_server_streaming=False/True</code>). Every cross-cutting concern (auth, rate limiting, tracing, tenant context) must be implemented and registered twice; forgetting <code>is_server_streaming=True</code> silently creates an auth bypass or observability blind spot on streaming RPCs.</li>
+<li><code>Service</code> / <code>Pb2Service</code> cannot attach service-scoped middlewares (e.g., admin auth on <code>AdminService</code> only).</li>
+<li>Native <code>grpc.aio.ServerInterceptor</code>s (e.g., <code>opentelemetry-instrumentation-grpc</code>) cannot be registered directly on <code>FastGRPC</code>.</li>
+<li><strong>Rigid, leaky exception handling</strong>:</li>
+<li><code>ServerErrorMiddleware</code> and <code>ServerStreamingErrorMiddleware</code> are hardcoded at index 0, non-customizable, and flatten every <code>Exception</code> — including client <code>pydantic.ValidationError</code> (should be <code>INVALID_ARGUMENT</code>) and downstream <code>grpc.RpcError</code> (already carrying a status code like <code>NOT_FOUND</code> or <code>PERMISSION_DENIED</code>) — into <code>StatusCode.INTERNAL</code> while leaking raw <code>str(e)</code> to clients.</li>
+<li>There is no first-class <code>GRPCError</code> exception (like FastAPI's <code>HTTPException</code>) and no <code>@exception_handler</code> registration at app or service scope.</li>
+<li><strong>Unmaintained logging library &amp; unconditional plaintext payload dumping</strong>:</li>
+<li>FastGRPC depends on <code>logzero</code> instead of Python's stdlib <code>logging</code>.</li>
+<li><code>UnaryUnaryMethod.__call__</code> and <code>UnaryStreamMethod.__call__</code> hardcode <code>logger.info(f"GRPC invoke {name}({message_to_str(request)}) [OK] ...")</code>, unconditionally printing entire plaintext request payloads (passwords, tokens, PII, large blobs) at <code>INFO</code> level with no way to disable or redact them.</li>
+</ol>
+<p>Stage 3 unifies all 4 RPC modes under a single middleware model, adds <code>GRPCError</code> + customizable app/service exception handlers, integrates native <code>grpc.aio.ServerInterceptor</code>s, removes <code>logzero</code> in favor of stdlib <code>logging</code>, and replaces hardcoded request printing with a configurable, redacting <code>AccessLogMiddleware</code>.</p>
+<h3 id="4-stage-roadmap-position">4-Stage Roadmap Position</h3>
+<ol>
+<li><strong>Stage 1 (Done)</strong>: Runtime reliability, <code>ServerRunner</code>, <code>HealthManager</code>, real timeouts, E2E tests.</li>
+<li><strong>Stage 2 (Done)</strong>: In-memory runtime descriptors, build-time CLI, Schema IR &amp; evolution, native codec.</li>
+<li><strong>Stage 3 (This Spec)</strong>: Unified middleware + <code>ServerInterceptor</code>, <code>GRPCError</code> + exception handlers, service-level middleware, stdlib <code>logging</code> + <code>AccessLogMiddleware</code>.</li>
+<li><strong>Stage 4 (Next)</strong>: <code>ClientBuilder</code> overhaul (reusable channels, streaming modes, enum/nested message fixes).</li>
+</ol>
+<hr />
+<h2 id="2-goals-non-goals-and-anti-goals">2. Goals, Non-Goals, and Anti-Goals</h2>
+<h3 id="goals">Goals</h3>
+<ol>
+<li><strong>Single unified middleware model covering all 4 RPC modes</strong>: Both plain <code>async def mw(call_next, request, context)</code> functions and <code>BaseMiddleware</code> subclasses handle unary and streaming RPCs through one pipeline; <code>await call_next(request, context)</code> returns <code>Message</code> for unary responses and <code>AsyncIterator[Message]</code> for server-streaming responses.</li>
+<li><strong>Service-scoped middlewares &amp; native <code>grpc.aio.ServerInterceptor</code> passthrough</strong>: Support <code>service.add_middleware()</code> / <code>@service.middleware()</code> (preserved by <code>copy()</code> and merged by <code>app.add_service()</code>) and <code>app.add_interceptor(interceptor)</code> (merged with <code>ServerConfig.interceptors</code> in <code>ServerRunner</code>).</li>
+<li><strong>First-class exception system (<code>fast_grpc/exceptions.py</code>)</strong>:</li>
+<li><code>GRPCError(code, details="", *, trailing_metadata=None)</code> and <code>ResponseValidationError</code>.</li>
+<li>App-level and service-level <code>@exception_handler(ExcType)</code> / <code>add_exception_handler(ExcType, handler)</code> with MRO subclass resolution (<code>Service → App → Built-in defaults</code>).</li>
+<li>Safe built-in defaults: <code>GRPCError</code> → exact code/details/metadata; request <code>pydantic.ValidationError</code> → <code>INVALID_ARGUMENT</code> with concise field summary; <code>ResponseValidationError</code> → <code>INTERNAL</code>; downstream <code>grpc.RpcError</code> → preserve non-<code>INTERNAL</code> status/details; unhandled <code>Exception</code> → <code>INTERNAL</code> with <code>"Internal server error"</code> unless <code>FastGRPC(debug=True)</code>.</li>
+<li><strong>Stdlib <code>logging</code> &amp; configurable <code>AccessLogMiddleware</code></strong>:</li>
+<li>Drop <code>logzero</code> dependency completely; use stdlib <code>logging</code> with <code>NullHandler</code> on package logger <code>"fast_grpc"</code> and sub-loggers (<code>fast_grpc.access</code>, <code>fast_grpc.error</code>, <code>fast_grpc.server</code>, <code>fast_grpc.service</code>, <code>fast_grpc.app</code>, <code>fast_grpc.utils</code>).</li>
+<li>Remove hardcoded payload-dumping <code>logger.info</code> from <code>service.py</code>.</li>
+<li>Provide <code>AccessLogMiddleware</code> (default enabled via <code>FastGRPC(access_log=True)</code> in <strong>metadata-only mode</strong> — never logging request/response payloads by default; opt-in <code>log_payload=True</code> with recursive field redaction &amp; length truncation).</li>
+<li><strong>Context observability fields</strong>: Add <code>state</code> (<code>SimpleNamespace</code>), <code>status_code</code>, <code>status_details</code>, <code>full_method_name</code>, <code>is_server_streaming</code>, and <code>is_client_streaming</code> to <code>ServiceContext</code>.</li>
+</ol>
+<h3 id="non-goals-deferred-to-stage-4-or-later">Non-Goals (Deferred to Stage 4 or Later)</h3>
+<ul>
+<li>Rewriting <code>ClientBuilder</code> / <code>PYTHON_TEMPLATE</code> (Stage 4).</li>
+<li>Adding FastAPI-style <code>Depends()</code> dependency injection or 0-arg endpoints.</li>
+<li>Shipping vendor-specific OpenTelemetry/Prometheus plugins inside core <code>fast-grpc</code> (Stage 3 ensures seamless compatibility via <code>app.add_interceptor()</code> and <code>ServerConfig(interceptors=...)</code>).</li>
+</ul>
+<h3 id="anti-goals">Anti-Goals</h3>
+<ul>
+<li>Leaving any path where streaming RPCs bypass app/service middlewares or exception handlers.</li>
+<li>Logging plaintext request/response payloads by default or leaking unhandled exception internals (<code>str(exc)</code>) when <code>debug=False</code>.</li>
+<li>Swallowing <code>grpc.aio.AbortError</code> or <code>asyncio.CancelledError</code> inside <code>ExceptionMiddleware</code>.</li>
+<li>Attaching stream/stderr handlers to Python's root logger on library import (must attach only <code>logging.NullHandler()</code> to <code>"fast_grpc"</code>).</li>
+</ul>
+<hr />
+<h2 id="3-constraints-breaking-changes-policy">3. Constraints &amp; Breaking Changes Policy</h2>
+<p>Follows the approved <strong>Strategy A (disciplined <code>1.0</code> breaking cleanup)</strong>:</p>
+<h3 id="dependency-changes">Dependency Changes</h3>
+<ul>
+<li><strong>Remove <code>logzero</code></strong> from <code>[tool.poetry.dependencies]</code> in <code>pyproject.toml</code> and all source modules. Zero new runtime dependencies added (uses Python stdlib <code>logging</code>).</li>
+</ul>
+<h3 id="intentional-10-breaking-changes-in-stage-3">Intentional <code>1.0</code> Breaking Changes in Stage 3</h3>
+<ol>
+<li><strong>Unified middleware signature</strong>:</li>
+<li>Removed <code>is_server_streaming</code> parameter from <code>FastGRPC.add_middleware()</code> and <code>FastGRPC.middleware()</code>.</li>
+<li>Server-streaming middlewares are no longer async generators iterating <code>async for resp in call_next(...)</code>; instead, <code>stream = await call_next(request, context)</code> returns an <code>AsyncIterator[Message]</code> which can be returned directly or wrapped.</li>
+<li>Removed <code>ServerErrorMiddleware</code> and <code>ServerStreamingErrorMiddleware</code>; replaced by <code>ExceptionMiddleware</code>, <code>BaseMiddleware</code>, and <code>AccessLogMiddleware</code>.</li>
+<li><strong>Error behavior</strong>:</li>
+<li>Unhandled <code>Exception</code> now returns <code>"Internal server error"</code> (not <code>str(exc)</code>) by default (<code>FastGRPC(debug=False)</code>). Pass <code>debug=True</code> to expose <code>str(exc)</code>.</li>
+<li>Request <code>pydantic.ValidationError</code> now maps to <code>grpc.StatusCode.INVALID_ARGUMENT</code> (previously <code>INTERNAL</code>).</li>
+<li>Downstream <code>grpc.RpcError</code> preserves its original non-<code>OK</code> status code (previously overwritten with <code>INTERNAL</code>).</li>
+<li><strong>Logging</strong>:</li>
+<li><code>logzero</code> removed; users configure standard Python <code>logging</code> (<code>logging.getLogger("fast_grpc")</code>).</li>
+<li>Default access logs record metadata only (no request payloads).</li>
+</ol>
+<hr />
+<h2 id="4-approaches-considered">4. Approaches Considered</h2>
+<h3 id="approach-1-unified-high-level-middleware-single-signature-across-all-4-rpc-modes-native-grpcaioserverinterceptor-passthrough-selected">Approach 1: Unified High-Level Middleware (Single Signature Across All 4 RPC Modes) + Native <code>grpc.aio.ServerInterceptor</code> Passthrough (Selected)</h3>
+<p>Eliminate the dual unary/streaming middleware split by making <code>await call_next(request, context)</code> return <code>Message</code> for unary RPCs and <code>AsyncIterator[Message]</code> for server-streaming RPCs. Provide <code>BaseMiddleware</code> (<code>dispatch</code> + optional <code>dispatch_unary</code>/<code>dispatch_stream</code>), service-level middleware &amp; exception handlers, and <code>app.add_interceptor()</code> for standard <code>grpc.aio.ServerInterceptor</code>s.
+- <strong>Trade-offs</strong>: Breaks the 0.3.x <code>is_server_streaming=True</code> async-generator middleware signature (acceptable under 1.0 Strategy A), while eliminating streaming bypass bugs, keeping FastAPI-level simplicity, and preserving full ecosystem interceptor compatibility.</p>
+<h3 id="approach-2-pure-grpcaioserverinterceptor-only-drop-custom-middleware">Approach 2: Pure <code>grpc.aio.ServerInterceptor</code> Only (Drop Custom Middleware)</h3>
+<p>Remove <code>FastGRPC.middleware()</code> altogether and require users to implement <code>grpc.aio.ServerInterceptor</code>.
+- <strong>Trade-offs</strong>: Zero custom abstraction, but writing even simple auth/logging interceptors requires 40+ lines of boilerplate dispatching 4 <code>RpcMethodHandler</code> kinds, loses <code>ServiceContext</code>/<code>BaseMethod</code> integration, and makes service-scoped middleware awkward.</p>
+<h3 id="approach-3-keep-dual-unarystreaming-middleware-lists-add-service-copies-error-map">Approach 3: Keep Dual Unary/Streaming Middleware Lists, Add Service Copies &amp; Error Map</h3>
+<p>Preserve <code>is_server_streaming=False/True</code> on both <code>FastGRPC</code> and <code>BaseService</code>.
+- <strong>Trade-offs</strong>: Zero migration cost for 0.3.x middlewares, but perpetuates duplicated code and streaming auth/observability blind spots into 1.0.</p>
+<p><strong>Why Approach 1 won</strong>: One unified <code>await call_next</code> onion pipeline covers all 4 RPC modes cleanly, gives services isolated middleware/exception stacks, and seamlessly bridges to standard <code>grpc.aio.ServerInterceptor</code>s.</p>
+<hr />
+<h2 id="5-detailed-architecture-design">5. Detailed Architecture Design</h2>
+<h3 id="51-execution-onion-order">5.1 Execution Onion Order</h3>
+<pre><code class="language-text">grpc.aio.ServerInterceptor (app.add_interceptor() + ServerConfig.interceptors)
+  └─ AccessLogMiddleware (when access_log enabled — logs true final status_code &amp; elapsed_time in finally)
+       └─ ExceptionMiddleware (Service handlers → App handlers → Built-in defaults; never catches BaseException)
+            └─ App Middlewares (registered order: first added = outermost)
+                 └─ Service Middlewares (registered order: first added = outermost)
+                      └─ Method Execution (solve_params → deadline/timeout → endpoint → serialize_response)
+</code></pre>
+<ul>
+<li><strong>Why <code>AccessLogMiddleware</code> is outermost</strong>: When an app/service middleware raises <code>GRPCError(UNAUTHENTICATED)</code> or an endpoint raises <code>ValidationError</code> or times out (<code>DEADLINE_EXCEEDED</code>), <code>ExceptionMiddleware</code> / <code>context.abort()</code> updates <code>context.status_code</code> before unwinding, so <code>AccessLogMiddleware</code>'s <code>finally</code> always logs the exact final gRPC status code and true end-to-end duration (including full stream lifetime for server-streaming RPCs).</li>
+<li><strong>Why <code>ExceptionMiddleware</code> is outside App &amp; Service Middlewares</strong>: Auth, rate-limit, and tenant middlewares can cleanly <code>raise GRPCError(UNAUTHENTICATED, ...)</code> or custom domain exceptions and have them mapped consistently through the exact same exception handlers as endpoint code.</li>
+<li><strong>Why <code>ExceptionMiddleware</code> is per-service bound</strong>: During <code>bind_service_with_descriptor</code> / <code>Pb2Service.bind_to_server</code>, each service receives its own <code>ExceptionMiddleware</code> configured with merged handlers (<code>service.exception_handlers</code> taking precedence over <code>app.exception_handlers</code>) and <code>debug=app.debug</code>.</li>
+</ul>
+<hr />
+<h3 id="52-module-1-fast_grpcexceptionspy-new">5.2 Module 1: <code>fast_grpc/exceptions.py</code> (New)</h3>
+<pre><code class="language-python">class GRPCError(Exception):
+    def __init__(
+        self,
+        code: grpc.StatusCode = grpc.StatusCode.INTERNAL,
+        details: str = &quot;&quot;,
+        *,
+        trailing_metadata: Sequence[tuple[str, str | bytes]] | None = None,
+    ) -&gt; None: ...
+    code: grpc.StatusCode
+    details: str
+    trailing_metadata: tuple[tuple[str, str | bytes], ...] | None
+
+
+class ResponseValidationError(Exception):
+    &quot;&quot;&quot;Raised when a server endpoint's return value fails response_model validation.&quot;&quot;&quot;
+    def __init__(self, validation_error: ValidationError) -&gt; None: ...
+    validation_error: ValidationError
+</code></pre>
+<ul>
+<li><code>GRPCError.__init__</code>: validates <code>isinstance(code, grpc.StatusCode)</code> and <code>code != grpc.StatusCode.OK</code> (raises <code>ValueError("GRPCError status code cannot be OK")</code>).</li>
+<li><code>ExceptionHandler</code> type alias:
+  <code>python
+  ExceptionHandler = Callable[[Any, ServiceContext], Awaitable[GRPCError | None]]</code></li>
+<li>Export <code>GRPCError</code> and <code>ResponseValidationError</code> from <code>fast_grpc/__init__.py</code>.</li>
+</ul>
+<hr />
+<h3 id="53-module-2-fast_grpccontextpy-updates">5.3 Module 2: <code>fast_grpc/context.py</code> Updates</h3>
+<p>Add observability and per-request state properties to <code>ServiceContext</code>:
+- <code>self.state: SimpleNamespace = SimpleNamespace()</code> — per-request storage for middlewares and endpoints.
+- <code>self._status_code: grpc.StatusCode = grpc.StatusCode.OK</code>
+- <code>self._status_details: str = ""</code>
+- Properties:
+  - <code>status_code -&gt; grpc.StatusCode</code>
+  - <code>status_details -&gt; str</code>
+  - <code>is_server_streaming -&gt; bool</code> (<code>bool(getattr(self.service_method, "is_response_iterable", False))</code>)
+  - <code>is_client_streaming -&gt; bool</code> (<code>bool(getattr(self.service_method, "is_request_iterable", False))</code>)
+  - <code>full_method_name -&gt; str</code>: resolves <code>f"/{containing_service.full_name}/{method_descriptor.name}"</code> when <code>method_descriptor</code> has real string <code>containing_service.full_name</code> and <code>name</code>, else falls back to <code>f"/{self.service_method.name}"</code>.
+- Update <code>abort(code, details)</code>, <code>set_code(code)</code>, <code>set_details(details)</code>:
+  - Record <code>self._status_code = code</code> and <code>self._status_details = details</code> <strong>before</strong> delegating to <code>self.grpc_context</code> so <code>AccessLogMiddleware</code> always sees the exact final status even when <code>grpc_context.abort()</code> immediately raises <code>grpc.aio.AbortError</code>.</p>
+<hr />
+<h3 id="54-module-3-fast_grpcmiddlewarepy-redesigned">5.4 Module 3: <code>fast_grpc/middleware.py</code> (Redesigned)</h3>
+<h4 id="basemiddleware"><code>BaseMiddleware</code></h4>
+<pre><code class="language-python">class BaseMiddleware:
+    async def __call__(
+        self,
+        call_next: Callable[..., Awaitable[Any]],
+        request: Any,
+        context: ServiceContext,
+    ) -&gt; Any:
+        return await self.dispatch(call_next, request, context)
+
+    async def dispatch(
+        self,
+        call_next: Callable[..., Awaitable[Any]],
+        request: Any,
+        context: ServiceContext,
+    ) -&gt; Any:
+        if context.is_server_streaming:
+            return await self.dispatch_stream(call_next, request, context)
+        return await self.dispatch_unary(call_next, request, context)
+
+    async def dispatch_unary(
+        self,
+        call_next: Callable[..., Awaitable[Any]],
+        request: Any,
+        context: ServiceContext,
+    ) -&gt; Any:
+        return await call_next(request, context)
+
+    async def dispatch_stream(
+        self,
+        call_next: Callable[..., Awaitable[Any]],
+        request: Any,
+        context: ServiceContext,
+    ) -&gt; Any:
+        return await call_next(request, context)
+</code></pre>
+<ul>
+<li>Plain function middlewares (<code>async def mw(call_next, request, context) -&gt; Any</code>) are first-class and require no inheritance.</li>
+</ul>
+<h4 id="exceptionmiddlewarebasemiddleware"><code>ExceptionMiddleware(BaseMiddleware)</code></h4>
+<pre><code class="language-python">class ExceptionMiddleware(BaseMiddleware):
+    def __init__(
+        self,
+        exception_handlers: Mapping[type[Exception], ExceptionHandler] | None = None,
+        *,
+        debug: bool = False,
+        logger: logging.Logger | None = None,
+    ) -&gt; None: ...
+</code></pre>
+<ul>
+<li><strong>Resolution algorithm (<code>_handle_exception(self, exc: Exception, context: ServiceContext)</code>)</strong>:</li>
+<li>Look up custom handler by walking <code>type(exc).__mro__</code> (first matching <code>cls in self._handlers</code>, excluding <code>object</code>/<code>BaseException</code>):<ul>
+<li>Call <code>result = await handler(exc, context)</code>.</li>
+<li>If <code>isinstance(result, GRPCError)</code>: apply <code>trailing_metadata</code> (if set) and <code>await context.abort(result.code, result.details)</code>.</li>
+<li>If handler did not abort (e.g., returned <code>None</code> without calling <code>await context.abort()</code> — defensive safety net): if <code>context.status_code == grpc.StatusCode.OK</code>, <code>await context.abort(grpc.StatusCode.INTERNAL, "Internal server error")</code>.</li>
+<li>Return.</li>
+</ul>
+</li>
+<li>Built-in default mappings (when no custom handler matched):<ul>
+<li><strong><code>GRPCError</code></strong>:</li>
+<li>If <code>exc.trailing_metadata</code>: <code>context.set_trailing_metadata(exc.trailing_metadata)</code>.</li>
+<li>If <code>exc.code == grpc.StatusCode.INTERNAL</code>: log at <code>ERROR</code> via <code>self._logger.error(...)</code> (no payload dump).</li>
+<li><code>await context.abort(exc.code, exc.details)</code>.</li>
+<li><strong><code>ResponseValidationError</code></strong>:</li>
+<li>Log full error via <code>self._logger.exception("Response validation failed in %s", context.full_method_name)</code>.</li>
+<li><code>details = str(exc.validation_error) if self._debug else "Internal server error"</code>.</li>
+<li><code>await context.abort(grpc.StatusCode.INTERNAL, details)</code>.</li>
+<li><strong><code>pydantic.ValidationError</code></strong> (request validation):</li>
+<li>Build concise summary: <code>"; ".join(f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" if err["loc"] else err["msg"] for err in exc.errors())</code>.</li>
+<li>Log at <code>DEBUG</code> level (no traceback).</li>
+<li><code>await context.abort(grpc.StatusCode.INVALID_ARGUMENT, summary)</code>.</li>
+<li><strong><code>grpc.RpcError</code></strong> (downstream RPC errors, including <code>grpc.aio.AioRpcError</code>):</li>
+<li>Extract <code>code = exc.code()</code> if callable and <code>isinstance(code, grpc.StatusCode)</code> and <code>code != grpc.StatusCode.OK</code>, else <code>grpc.StatusCode.INTERNAL</code>.</li>
+<li>Extract <code>raw_details = exc.details()</code> if callable and isinstance str, else <code>str(exc)</code>.</li>
+<li>If <code>code == grpc.StatusCode.INTERNAL</code> and not <code>self._debug</code>: log traceback via <code>self._logger.exception(...)</code> and mask details as <code>"Internal server error"</code>.</li>
+<li>Else preserve <code>code</code> and <code>raw_details</code>.</li>
+<li><code>await context.abort(code, details)</code>.</li>
+<li><strong>Any other unhandled <code>Exception</code></strong>:</li>
+<li>Log traceback via <code>self._logger.exception("Unhandled exception in %s", context.full_method_name)</code> (NO plaintext request payload!).</li>
+<li><code>details = str(exc) if self._debug else "Internal server error"</code>.</li>
+<li><code>await context.abort(grpc.StatusCode.INTERNAL, details)</code>.</li>
+</ul>
+</li>
+<li><strong><code>dispatch_unary</code></strong>: wraps <code>await call_next(request, context)</code> in <code>try / except Exception as exc: await self._handle_exception(exc, context); return None</code>.</li>
+<li><strong><code>dispatch_stream</code></strong>:</li>
+<li>Wraps <code>stream = await call_next(request, context)</code> in <code>try / except Exception as exc: await self._handle_exception(exc, context); return _empty_async_iter()</code>.</li>
+<li>Returns an async generator <code>_guarded()</code> iterating <code>async for item in stream: yield item</code> inside <code>try / except Exception as exc: await self._handle_exception(exc, context)</code> with <code>finally: if hasattr(stream, "aclose"): await stream.aclose()</code>.</li>
+<li>Note: <code>grpc.aio.AbortError</code> and <code>asyncio.CancelledError</code> inherit from <code>BaseException</code>, NOT <code>Exception</code>, so explicit <code>context.abort()</code>, timeouts (<code>DEADLINE_EXCEEDED</code>), and client cancellations pass straight through untouched.</li>
+</ul>
+<h4 id="accesslogmiddlewarebasemiddleware-payload-redaction"><code>AccessLogMiddleware(BaseMiddleware)</code> &amp; Payload Redaction</h4>
+<pre><code class="language-python">DEFAULT_REDACT_FIELDS: frozenset[str] = frozenset({
+    &quot;password&quot;, &quot;passwd&quot;, &quot;secret&quot;, &quot;token&quot;, &quot;access_token&quot;,
+    &quot;refresh_token&quot;, &quot;api_key&quot;, &quot;apikey&quot;, &quot;authorization&quot;,
+    &quot;credential&quot;, &quot;private_key&quot;,
+})
+
+class AccessLogMiddleware(BaseMiddleware):
+    def __init__(
+        self,
+        *,
+        logger: logging.Logger | None = None,
+        level: int = logging.INFO,
+        log_payload: bool = False,
+        redact_fields: Collection[str] = DEFAULT_REDACT_FIELDS,
+        max_payload_length: int = 1024,
+    ) -&gt; None: ...
+</code></pre>
+<ul>
+<li>Logger defaults to <code>logging.getLogger("fast_grpc.access")</code>.</li>
+<li><strong>Metadata-only format (default, <code>log_payload=False</code>)</strong>:</li>
+<li>Unary: <code>f"{context.full_method_name} [{mode}] status={status.name} duration_ms={context.elapsed_time} peer={peer}"</code></li>
+<li>Server-Streaming: <code>f"{context.full_method_name} [{mode}] status={status.name} duration_ms={context.elapsed_time} items_sent={items_sent} peer={peer}"</code></li>
+<li>Also passes structured <code>extra={...}</code> dict (<code>grpc_method</code>, <code>grpc_mode</code>, <code>grpc_status</code>, <code>grpc_duration_ms</code>, <code>grpc_peer</code>, and <code>grpc_items_sent</code> for streaming) so JSON/structured logging formatters can consume fields directly without regex parsing!</li>
+<li><strong>Optional payload logging (<code>log_payload=True</code>)</strong>:</li>
+<li>Calls <code>format_redacted_message(request, redact_fields, max_payload_length)</code> which:<ul>
+<li>Returns <code>"&lt;StreamingRequest&gt;"</code> for <code>AsyncIterator</code> / non-<code>Message</code> requests;</li>
+<li>Recursively traverses protobuf <code>Message</code> via <code>FieldDescriptor</code> (without mutating the message):</li>
+<li>Any field whose <code>field.name.lower() in redact_set</code> → <code>"***REDACTED***"</code>;</li>
+<li>Any map entry whose string key <code>.lower() in redact_set</code> → <code>"***REDACTED***"</code>;</li>
+<li><code>bytes</code> fields → <code>f"&lt;bytes len={len(v)}&gt;"</code> (never dumps raw binary);</li>
+<li>Truncates formatted string to <code>max_payload_length</code> with <code>"..."</code> suffix when exceeded.</li>
+</ul>
+</li>
+<li><strong>Cancellation tracking</strong>: If <code>asyncio.CancelledError</code> unwinds through <code>dispatch_unary</code> or <code>dispatch_stream</code> while <code>context.status_code == grpc.StatusCode.OK</code>, records <code>context.set_code(grpc.StatusCode.CANCELLED)</code> (without touching already-closed <code>grpc_context</code>? Better: update internal <code>context._record_status(grpc.StatusCode.CANCELLED, "Client cancelled")</code> safely without calling <code>grpc_context.set_code</code> on a cancelled RPC!) and logs before re-raising.</li>
+<li><strong>Stream lifecycle</strong>: Wraps <code>stream</code> in <code>_logged()</code> generator whose <code>finally</code> closes <code>stream</code> (<code>aclose()</code>) and emits the access log ONCE with true total <code>duration_ms</code>, <code>items_sent</code>, and final <code>status_code</code>.</li>
+</ul>
+<hr />
+<h3 id="55-module-4-service-app-server-logging-integration">5.5 Module 4: Service, App, Server, &amp; Logging Integration</h3>
+<h4 id="fast_grpcservicepy"><code>fast_grpc/service.py</code></h4>
+<ul>
+<li>Remove hardcoded <code>logger.info(f"GRPC invoke ... ({message_to_str(request)}) ...")</code> from <code>UnaryUnaryMethod.__call__</code> and <code>UnaryStreamMethod.__call__</code>; switch <code>from logzero import logger</code> to <code>logger = logging.getLogger("fast_grpc.service")</code>.</li>
+<li>In <code>BaseMethod.serialize_response</code>: wrap <code>self.response_model.model_validate(response, from_attributes=True)</code> in <code>try / except ValidationError as exc: raise ResponseValidationError(exc) from exc</code>.</li>
+<li><strong><code>BaseService</code> additions</strong>:</li>
+<li><code>self.middlewares: list[Callable[..., Any]] = []</code></li>
+<li><code>self.exception_handlers: dict[type[Exception], ExceptionHandler] = {}</code></li>
+<li><code>add_middleware(self, middleware: Callable[..., Any]) -&gt; None</code></li>
+<li><code>middleware(self)</code> decorator</li>
+<li><code>add_exception_handler(self, exc_class: type[Exception], handler: ExceptionHandler) -&gt; None</code> (validates <code>issubclass(exc_class, Exception)</code>)</li>
+<li><code>exception_handler(self, exc_class: type[Exception])</code> decorator</li>
+<li><code>copy()</code> copies <code>list(self.middlewares)</code> and <code>dict(self.exception_handlers)</code> onto the returned copy (while still keeping <code>copy.methods == {}</code>).</li>
+<li><strong>Unified pipeline wrapping in <code>bind_service_with_descriptor()</code> and <code>make_grpc_service_from_methods()</code></strong>:</li>
+<li>Replace <code>(middlewares, server_streaming_middlewares)</code> dual arguments with a single <code>middlewares: Sequence[Callable[..., Any]] = ()</code> argument!</li>
+<li>For unary-response methods: innermost <code>rpc_method = method.__call__</code>; wrap <code>for mw in reversed(middlewares): rpc_method = functools.partial(mw, rpc_method)</code>; handler awaits <code>rpc_method(request, srv_context)</code>.</li>
+<li>For server-streaming methods:<ul>
+<li>Innermost <code>async def _invoke_stream(req, ctx): return method(req, ctx)</code> (returns the <code>AsyncGenerator</code> object!).</li>
+<li>Wrap <code>for mw in reversed(middlewares): rpc_method = functools.partial(mw, rpc_method)</code>.</li>
+<li>Outermost handler:
+  <code>python
+  async def service_iterable_method(request, context):
+      srv_context = ServiceContext(context, method, method_descriptor, timeout=effective_timeout)
+      stream = await rpc_method(request, srv_context)
+      async for response in stream:
+          yield response</code></li>
+</ul>
+</li>
+</ul>
+<h4 id="fast_grpcapppy"><code>fast_grpc/app.py</code></h4>
+<ul>
+<li>Switch <code>from logzero import logger</code> to <code>logger = logging.getLogger("fast_grpc.app")</code>.</li>
+<li><code>__init__</code> adds:</li>
+<li><code>debug: bool = False</code></li>
+<li><code>access_log: bool | AccessLogMiddleware = True</code></li>
+<li>Removes <code>self._server_streaming_middlewares</code>; keeps:</li>
+<li><code>self._middlewares: list[Callable[..., Any]] = []</code> (user app-level middlewares ONLY — <code>AccessLogMiddleware</code> and <code>ExceptionMiddleware</code> are assembled cleanly at bind time!)</li>
+<li><code>self._exception_handlers: dict[type[Exception], ExceptionHandler] = {}</code></li>
+<li><code>self._interceptors: list[grpc.aio.ServerInterceptor] = []</code></li>
+<li>New &amp; updated methods:</li>
+<li><code>add_middleware(self, middleware: Callable[..., Any]) -&gt; None</code> &amp; <code>middleware(self)</code> decorator (no <code>is_server_streaming</code> arg).</li>
+<li><code>add_exception_handler(self, exc_class: type[Exception], handler: ExceptionHandler) -&gt; None</code> &amp; <code>exception_handler(self, exc_class: type[Exception])</code> decorator.</li>
+<li><code>add_interceptor(self, interceptor: grpc.aio.ServerInterceptor) -&gt; None</code> &amp; <code>@property def interceptors(self) -&gt; tuple[grpc.aio.ServerInterceptor, ...]</code>.</li>
+<li><code>add_service(self, service: BaseService) -&gt; None</code>: preserves <code>service.middlewares</code> and <code>service.exception_handlers</code> (on merge into existing <code>full_name</code>, appends non-duplicate middlewares and updates exception handlers).</li>
+<li>Internal <code>_build_service_middlewares(self, service: BaseService) -&gt; list[Callable[..., Any]]</code>:<ul>
+<li>Builds the exact onion stack for <code>service</code>:</li>
+<li>Optional <code>AccessLogMiddleware</code>: if <code>self._access_log is True</code> → <code>AccessLogMiddleware()</code>; if <code>isinstance(self._access_log, AccessLogMiddleware)</code> → <code>self._access_log</code>; if <code>False</code> → omit.</li>
+<li><code>ExceptionMiddleware(merged_handlers, debug=self._debug)</code> where <code>merged_handlers = {**self._exception_handlers, **service.exception_handlers}</code> (service overrides app, and <code>ExceptionMiddleware</code> resolves service handlers before app handlers cleanly — wait: what if App registers <code>BaseError</code> and Service registers <code>SubError</code>? MRO walk finds <code>SubError</code> first! What if Service registers <code>BaseError</code> and App registers <code>SubError</code>? Walking Service handlers by MRO FIRST, then App handlers by MRO SECOND guarantees Service-level overrides ALWAYS beat App-level handlers even across subclass hierarchies! Let's pass <code>service_handlers</code> and <code>app_handlers</code> cleanly OR pass an ordered sequence of handler maps <code>(service.exception_handlers, self._exception_handlers)</code> to <code>ExceptionMiddleware</code>!).<ul>
+<li><strong>Pinned rule (Our Call)</strong>: <code>ExceptionMiddleware</code> checks <code>service_handlers</code> via MRO first, then <code>app_handlers</code> via MRO, then built-in defaults.</li>
+</ul>
+</li>
+<li><code>*self._middlewares</code> (App middlewares in registration order).</li>
+<li><code>*service.middlewares</code> (Service middlewares in registration order).</li>
+</ul>
+</li>
+</ul>
+<h4 id="fast_grpcserverpy-fast_grpcutilspy-fast_grpc__init__py"><code>fast_grpc/server.py</code>, <code>fast_grpc/utils.py</code>, <code>fast_grpc/__init__.py</code></h4>
+<ul>
+<li><code>fast_grpc/server.py</code>:</li>
+<li>Replace <code>logzero</code> with <code>logger = logging.getLogger("fast_grpc.server")</code>.</li>
+<li>In <code>ServerRunner.__init__</code>: read <code>app_interceptors = tuple(getattr(self.app, "interceptors", ()))</code>. If <code>server is not None</code> and <code>(self.config.interceptors is not None or app_interceptors)</code>: raise <code>ValueError(...)</code>.</li>
+<li>In <code>ServerRunner._build_server()</code>: pass <code>combined_interceptors = app_interceptors + tuple(self.config.interceptors or ())</code> (or <code>None</code> if empty) to <code>grpc.aio.server(interceptors=combined_interceptors, ...)</code>.</li>
+<li><code>fast_grpc/utils.py</code>: replace <code>logzero</code> with <code>logger = logging.getLogger("fast_grpc.utils")</code>.</li>
+<li><code>fast_grpc/__init__.py</code>:</li>
+<li>Attach <code>logging.getLogger("fast_grpc").addHandler(logging.NullHandler())</code>.</li>
+<li>Export <code>GRPCError</code>, <code>ResponseValidationError</code>, <code>BaseMiddleware</code>, <code>ExceptionMiddleware</code>, <code>AccessLogMiddleware</code>.</li>
+</ul>
+<hr />
+<h2 id="6-testing-strategy">6. Testing Strategy</h2>
+<h3 id="61-unit-tests">6.1 Unit Tests</h3>
+<ul>
+<li><strong><code>tests/test_exceptions.py</code></strong> (New): <code>GRPCError</code> validation (rejects <code>StatusCode.OK</code>), <code>trailing_metadata</code>, <code>ResponseValidationError</code>, MRO &amp; service-over-app exception handler precedence.</li>
+<li><strong><code>tests/test_middleware.py</code></strong> (Rewritten for Stage 3):</li>
+<li>Unified function middleware &amp; <code>BaseMiddleware</code> (<code>dispatch</code> vs <code>dispatch_unary</code>/<code>dispatch_stream</code>) working on BOTH unary and streaming RPCs with a single registration.</li>
+<li><code>ExceptionMiddleware</code>:<ul>
+<li><code>GRPCError</code> (code, details, trailing_metadata; no error traceback for non-<code>INTERNAL</code>).</li>
+<li>Request <code>pydantic.ValidationError</code> → <code>INVALID_ARGUMENT</code> with concise summary.</li>
+<li><code>ResponseValidationError</code> → <code>INTERNAL</code> (masked when <code>debug=False</code>, detailed when <code>debug=True</code>).</li>
+<li>Downstream <code>grpc.RpcError</code> (<code>NOT_FOUND</code> preserved; <code>INTERNAL</code> masked when <code>debug=False</code>).</li>
+<li>Unhandled <code>Exception</code> → <code>INTERNAL</code> with <code>"Internal server error"</code> when <code>debug=False</code>, <code>str(exc)</code> when <code>debug=True</code>.</li>
+<li>Custom handler returning <code>GRPCError</code> vs calling <code>await context.abort(...)</code> vs returning <code>None</code> (safety net).</li>
+<li>Service handler precedence over App handler across subclass MRO.</li>
+<li>Mid-stream exception in <code>dispatch_stream</code> caught and aborted with <code>aclose()</code> cleanup.</li>
+<li><code>AbortError</code> (<code>BaseException</code>) and <code>CancelledError</code> pass through untouched.</li>
+</ul>
+</li>
+<li><code>AccessLogMiddleware</code>:<ul>
+<li>Default <code>log_payload=False</code> logs metadata (<code>full_method_name</code>, mode, status, duration, peer, structured <code>extra</code>) and NEVER includes request field values (e.g. secret password!).</li>
+<li><code>log_payload=True</code> redacts nested message fields and map keys matching <code>redact_fields</code> (case-insensitive) to <code>"***REDACTED***"</code>, masks <code>bytes</code> as <code>&lt;bytes len=...&gt;</code>, truncates long payloads, and does NOT mutate the original protobuf message.</li>
+<li>Streaming RPC logs ONCE after stream completion with accurate <code>items_sent</code> and final <code>status_code</code> (including <code>CANCELLED</code> on <code>CancelledError</code>).</li>
+</ul>
+</li>
+<li><strong><code>tests/test_service.py</code>, <code>tests/test_app.py</code>, <code>tests/test_server.py</code>, <code>tests/test_context.py</code></strong>:</li>
+<li><code>Service</code> middleware &amp; exception handler registration, <code>copy()</code> preservation, <code>add_service()</code> merging without mutating input.</li>
+<li>Onion execution order verification (<code>AccessLog → Exception → App MW → Service MW → Method</code>).</li>
+<li><code>app.add_interceptor()</code> merging with <code>ServerConfig.interceptors</code>, and rejection with external <code>server</code>.</li>
+<li><code>ServiceContext</code>: <code>state</code>, <code>status_code</code>/<code>status_details</code> tracking on <code>abort</code>/<code>set_code</code>, <code>full_method_name</code>, <code>is_server_streaming</code>/<code>is_client_streaming</code>.</li>
+<li>Verify <code>logzero</code> is absent from <code>pyproject.toml</code> and <code>fast_grpc/</code> imports, and <code>"fast_grpc"</code> logger has <code>NullHandler</code>.</li>
+</ul>
+<h3 id="62-real-end-to-end-integration-tests-teststest_e2epy">6.2 Real End-to-End Integration Tests (<code>tests/test_e2e.py</code>)</h3>
+<ol>
+<li><strong>Single unified auth middleware protects all 4 RPC modes</strong>: Register ONE <code>@app.middleware()</code> checking <code>authorization</code> metadata and raising <code>GRPCError(UNAUTHENTICATED)</code> → verify unauthenticated calls fail with <code>UNAUTHENTICATED</code> on unary-unary, unary-stream, stream-unary, AND stream-stream, while authenticated calls succeed and read <code>context.state.user</code> across all 4 modes!</li>
+<li><strong>Service-scoped middleware &amp; exception handlers</strong>: App with <code>PublicSvc</code> (no auth) and <code>AdminSvc</code> (with <code>@admin_svc.middleware()</code> + <code>@admin_svc.exception_handler(DomainError)</code>) → <code>PublicSvc</code> succeeds without auth; <code>AdminSvc</code> enforces auth and maps <code>DomainError</code> to <code>FAILED_PRECONDITION</code> with custom trailing metadata!</li>
+<li><strong>Built-in error mappings &amp; <code>debug=False</code> vs <code>debug=True</code> E2E</strong>:</li>
+<li>Invalid request input triggering <code>ValidationError</code> → client receives <code>StatusCode.INVALID_ARGUMENT</code>.</li>
+<li>Endpoint returning invalid response triggering <code>ResponseValidationError</code> → client receives <code>StatusCode.INTERNAL</code> with <code>"Internal server error"</code> (<code>debug=False</code>).</li>
+<li>Unhandled <code>RuntimeError("db password=123")</code> → client receives <code>StatusCode.INTERNAL</code> with <code>"Internal server error"</code> when <code>debug=False</code>, and <code>"db password=123"</code> when <code>debug=True</code>.</li>
+<li>Mid-stream <code>GRPCError(RESOURCE_EXHAUSTED)</code> after yielding 1 item → client receives item 1 then <code>RESOURCE_EXHAUSTED</code>.</li>
+<li><strong>Native <code>grpc.aio.ServerInterceptor</code> + <code>AccessLogMiddleware</code> E2E</strong>:</li>
+<li>Register a real <code>grpc.aio.ServerInterceptor</code> via <code>app.add_interceptor()</code> and capture <code>fast_grpc.access</code> log records via <code>caplog</code> → verify interceptor executes before app middleware, access log captures real final <code>status=OK</code> / <code>status=UNAUTHENTICATED</code> / <code>items_sent=3</code>, and secret fields never appear in logs (both with <code>log_payload=False</code> and with <code>log_payload=True</code> redaction).</li>
+</ol>
+<hr />
+<h2 id="7-whats-left-to-the-builder">7. What's Left to the Builder</h2>
+<ul>
+<li>Exact formatting details of <code>format_redacted_message()</code> (e.g., compact dict-like string vs key=value format) as long as redacted values appear as <code>"***REDACTED***"</code>, bytes as <code>&lt;bytes len=...&gt;</code>, and output length is capped at <code>max_payload_length</code>.</li>
+<li>Exact internal helper organization inside <code>middleware.py</code> and <code>exceptions.py</code>.</li>
+<li>Updating <code>examples/</code> or <code>README.md</code> only if <code>ruff</code>/<code>mypy</code> requires it (no unrelated doc rewrites).</li>
+<li>Commit granularity across tasks.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": [], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

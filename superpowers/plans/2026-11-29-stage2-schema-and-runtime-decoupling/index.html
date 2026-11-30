@@ -1,0 +1,2148 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Fast to Code gRPC in Python">
+      
+      
+      
+        <link rel="canonical" href="https://taogeYT.github.io/fast-grpc/superpowers/plans/2026-11-29-stage2-schema-and-runtime-decoupling/">
+      
+      
+        <link rel="prev" href="../2026-11-29-stage1-runtime-reliability/">
+      
+      
+        <link rel="next" href="../2026-11-30-stage3-middleware-errors-observability/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Stage 2: Build/Runtime Decoupling & Schema Evolution Engine Implementation Plan - FastGRPC</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#stage-2-buildruntime-decoupling-schema-evolution-engine-implementation-plan" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="FastGRPC" class="md-header__button md-logo" aria-label="FastGRPC" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            FastGRPC
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Stage 2: Build/Runtime Decoupling &amp; Schema Evolution Engine Implementation Plan
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/taogeYT/fast-grpc" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    taogeYT/fast-grpc
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="FastGRPC" class="md-nav__button md-logo" aria-label="FastGRPC" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    FastGRPC
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/taogeYT/fast-grpc" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    taogeYT/fast-grpc
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Superpowers
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Superpowers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_1" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2_1" id="__nav_2_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plans
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_1_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Plans
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-05-11-production-readiness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Production Readiness Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-29-stage1-runtime-reliability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 1: Runtime Reliability &amp; Core Foundation Hardening Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 2: Build/Runtime Decoupling &amp; Schema Evolution Engine Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 2: Build/Runtime Decoupling &amp; Schema Evolution Engine Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#global-constraints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Global Constraints
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#review-focus" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review Focus
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#file-structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        File Structure
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="File Structure">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#task-1-type-system-extensions-fast_grpctypespy-packaging-pyprojecttoml" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 1: Type System Extensions (fast_grpc/types.py) &amp; Packaging (pyproject.toml)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-2-unified-schema-ir-schemabuilder-fast_grpcschemapy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 2: Unified Schema IR &amp; SchemaBuilder (fast_grpc/schema.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-3-in-memory-descriptor-compiler-fast_grpcdescriptorpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 3: In-Memory Descriptor Compiler (fast_grpc/descriptor.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-4-native-descriptor-driven-codec-fast_grpccodecpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 4: Native Descriptor-Driven Codec (fast_grpc/codec.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-5-proto-renderer-fast_grpcprotopy-fixed-protoc_compile-fast_grpcutilspy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 5: .proto Renderer (fast_grpc/proto.py) &amp; Fixed protoc_compile() (fast_grpc/utils.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-6-pure-in-memory-binding-fastgrpc-buildruntime-separation-serverrunner-pool-coordination" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 6: Pure In-Memory Binding, FastGRPC Build/Runtime Separation &amp; ServerRunner Pool Coordination
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-7-build-time-cli-fast_grpcclipy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 7: Build-Time CLI (fast_grpc/cli.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-8-wire-compatibility-read-only-runtime-e2e-tests-teststest_e2epy-and-full-verification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 8: Wire-Compatibility &amp; Read-Only Runtime E2E Tests (tests/test_e2e.py) and Full Verification
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-30-stage3-middleware-errors-observability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 3: Unified Middleware, Customizable Exception Mapping, &amp; Standard Observability Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-30-stage4-client-generator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 4: Production-Grade Python gRPC Client &amp; Self-Contained Code Generator Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specs
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Specs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../specs/2026-05-11-production-readiness-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Production Readiness Design
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../specs/2026-11-29-stage1-runtime-reliability-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 1 Design: Runtime Reliability &amp; Core Foundation Hardening
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../specs/2026-11-29-stage2-schema-and-runtime-decoupling-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 2 Design: Build/Runtime Decoupling &amp; Protobuf/Pydantic Schema Evolution Engine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../specs/2026-11-29-stage3-middleware-errors-observability-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 3 Design: Unified Middleware, Customizable Exception Mapping, &amp; Standard Observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../specs/2026-11-30-stage4-client-generator-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 4 Design: Production-Grade Python gRPC Client &amp; Self-Contained Code Generator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#global-constraints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Global Constraints
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#review-focus" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review Focus
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#file-structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        File Structure
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="File Structure">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#task-1-type-system-extensions-fast_grpctypespy-packaging-pyprojecttoml" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 1: Type System Extensions (fast_grpc/types.py) &amp; Packaging (pyproject.toml)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-2-unified-schema-ir-schemabuilder-fast_grpcschemapy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 2: Unified Schema IR &amp; SchemaBuilder (fast_grpc/schema.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-3-in-memory-descriptor-compiler-fast_grpcdescriptorpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 3: In-Memory Descriptor Compiler (fast_grpc/descriptor.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-4-native-descriptor-driven-codec-fast_grpccodecpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 4: Native Descriptor-Driven Codec (fast_grpc/codec.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-5-proto-renderer-fast_grpcprotopy-fixed-protoc_compile-fast_grpcutilspy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 5: .proto Renderer (fast_grpc/proto.py) &amp; Fixed protoc_compile() (fast_grpc/utils.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-6-pure-in-memory-binding-fastgrpc-buildruntime-separation-serverrunner-pool-coordination" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 6: Pure In-Memory Binding, FastGRPC Build/Runtime Separation &amp; ServerRunner Pool Coordination
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-7-build-time-cli-fast_grpcclipy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 7: Build-Time CLI (fast_grpc/cli.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-8-wire-compatibility-read-only-runtime-e2e-tests-teststest_e2epy-and-full-verification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 8: Wire-Compatibility &amp; Read-Only Runtime E2E Tests (tests/test_e2e.py) and Full Verification
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="stage-2-buildruntime-decoupling-schema-evolution-engine-implementation-plan">Stage 2: Build/Runtime Decoupling &amp; Schema Evolution Engine Implementation Plan</h1>
+<blockquote>
+<p><strong>For agentic workers:</strong> REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (<code>- [ ]</code>) syntax for tracking.</p>
+</blockquote>
+<p><strong>Goal:</strong> Eliminate runtime <code>.proto</code> disk writes and <code>protoc</code> subprocesses by introducing a unified Schema IR (<code>schema.py</code>), in-memory <code>FileDescriptorProto</code> compilation (<code>descriptor.py</code>), a native descriptor-driven Protobuf ↔ Pydantic codec (<code>codec.py</code>), and a build-time CLI (<code>cli.py</code>) with full schema evolution (<code>ProtoField</code>, <code>__proto_reserved__</code>, <code>Optional</code>, <code>oneof</code>, recursion).</p>
+<p><strong>Architecture:</strong> One unified Schema IR (<code>FileSchema</code>) built from Pydantic models and <code>Service</code> definitions feeds two backends: (1) an in-memory <code>FileDescriptorProto</code> → per-binding isolated <code>DescriptorPool</code> → <code>grpc.method_handlers_generic_handler</code> runtime backend (zero disk writes, zero <code>protoc</code>, full <code>grpc_reflection.v1alpha</code> compatibility with <code>Pb2Service</code> &amp; <code>HealthManager</code>), and (2) a <code>.proto</code> renderer + fixed single-file <code>protoc_compile</code> exposed via <code>FastGRPC.export_proto()</code>/<code>compile_proto()</code> and <code>fast-grpc proto export|compile</code>. A descriptor-driven <code>codec.py</code> replaces <code>model_dump()</code> + <code>ParseDict()</code> for both <code>Service</code> and <code>Pb2Service</code>.</p>
+<p><strong>Tech Stack:</strong> Python <code>&gt;=3.10</code>, <code>protobuf &gt;=4.21.1</code>, <code>grpcio &gt;=1.60.0</code>, <code>grpcio-health-checking &gt;=1.60.0</code>, <code>grpcio-reflection &gt;=1.60.0</code>, optional <code>grpcio-tools &gt;=1.60.0</code> (<code>[tools]</code> extra), Pydantic v2, stdlib <code>argparse</code>, <code>pytest</code>/<code>pytest-asyncio</code>, <code>ruff</code>, <code>mypy</code>.</p>
+<p><strong>Spec:</strong> <code>docs/superpowers/specs/2026-11-29-stage2-schema-and-runtime-decoupling-design.md</code></p>
+<h2 id="global-constraints">Global Constraints</h2>
+<ul>
+<li>Zero files written to disk and zero <code>protoc</code> subprocesses during <code>FastGRPC.add_to_server()</code>, <code>ServerRunner.start()</code>, or <code>app.run()</code>.</li>
+<li><code>grpcio-tools</code> is an optional extra (<code>[tool.poetry.extras]</code> <code>tools = ["grpcio-tools"]</code>, kept in dev deps); calling <code>protoc_compile</code> or <code>fast-grpc proto compile</code> without it raises <code>ImportError</code> with installation instructions.</li>
+<li>CLI entrypoint <code>fast-grpc = "fast_grpc.cli:main"</code> uses stdlib <code>argparse</code> only (no new runtime dependencies).</li>
+<li>Both in-memory <code>FileDescriptorProto</code> and rendered <code>.proto</code> text MUST be produced from the exact same <code>FileSchema</code> IR.</li>
+<li>Real <code>oneof_decl</code> entries MUST precede synthetic <code>proto3_optional</code> <code>oneof_decl</code> entries in <code>DescriptorProto</code>; <code>reserved_range.end</code> is exclusive in <code>FileDescriptorProto</code> and inclusive in <code>.proto</code> text.</li>
+<li><code>FastGRPC.__init__</code> removes <code>auto_gen_proto</code>, <code>compile_proto</code>, <code>generate_mypy</code>, and <code>FastGRPC.setup()</code>; adds <code>strict_field_numbers: bool = False</code>.</li>
+<li>Stay strictly within Stage 2 scope: do NOT alter <code>ServerErrorMiddleware</code> exception mapping, <code>logzero</code>, or <code>ClientBuilder</code> internals (beyond renaming its internal field struct to <code>ClientProtoField</code> to avoid colliding with public <code>fast_grpc.types.ProtoField</code>).</li>
+</ul>
+<h2 id="review-focus">Review Focus</h2>
+<ol>
+<li><strong>Timezone-aware vs naive <code>datetime</code> round-trip on <code>google.protobuf.Timestamp</code> and ISO <code>string</code> fields</strong> — Both <code>Timestamp</code> (<code>FromDatetime</code>/<code>ToDatetime</code>) and ISO <code>string</code> <code>datetime</code> fields must round-trip cleanly across scalars, nested models, lists, and maps without <code>ParseError</code>. (Pinned in Task 4)</li>
+<li><strong><code>bool</code> vs <code>int</code> and <code>IntEnum</code> vs <code>int</code> branch matching inside <code>oneof</code></strong> — Because <code>bool</code> and <code>IntEnum</code> subclass <code>int</code> in Python, <code>codec.py</code> must check <code>bool</code> and <code>IntEnum</code> before <code>int</code> so <code>True</code> or enum values are never silently routed into an <code>int32</code> branch. (Pinned in Task 4)</li>
+<li><strong>Explicit empty nested message (<code>Child()</code>) vs <code>None</code> on <code>Optional[Child]</code></strong> — Assigning <code>Child()</code> must set <code>HasField("child") == True</code> via <code>CopyFrom</code>, while <code>None</code> keeps <code>HasField("child") == False</code>, so deserialization faithfully distinguishes <code>None</code> from <code>Child()</code>. (Pinned in Task 4)</li>
+<li><strong>Nested relative <code>service.proto="sub/greeter.proto"</code> with <code>export_proto</code>/<code>compile_proto</code> and absolute path guard</strong> — <code>compile_proto(tmp_path)</code> must preserve <code>sub/</code> under <code>tmp_path</code>, pass <code>-I&lt;tmp_path&gt;</code> ahead of <code>-I&lt;tmp_path&gt;/sub</code> so stubs land at <code>tmp_path/sub/*_pb2*.py</code> without touching CWD, and reject an absolute <code>service.proto</code> when a non-<code>"."</code> <code>output_dir</code> is given. (Pinned in Task 6)</li>
+<li><strong><code>grpc_reflection.v1alpha</code> <code>file_containing_symbol</code> across mixed server (in-memory <code>Service</code> with <code>Timestamp</code> WKT + precompiled <code>Pb2Service</code> + <code>HealthManager</code>)</strong> — The isolated <code>DescriptorPool</code> must seed transitive WKT deps, <code>Pb2Service</code> deps, <code>health_pb2.DESCRIPTOR</code>, and <code>reflection_pb2.DESCRIPTOR</code> so symbol queries resolve for all three. (Pinned in Task 8)</li>
+</ol>
+<hr />
+<h2 id="file-structure">File Structure</h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Action</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pyproject.toml</code></td>
+<td>Modify</td>
+<td>Move <code>grpcio-tools</code> to optional <code>[tools]</code> extra + dev group; add <code>fast-grpc = "fast_grpc.cli:main"</code> script</td>
+</tr>
+<tr>
+<td><code>fast_grpc/types.py</code></td>
+<td>Modify</td>
+<td>Add <code>ProtoField(number, *, name=None)</code>, <code>Sint32</code>, <code>Sint64</code>, <code>Float</code>, <code>Timestamp</code></td>
+</tr>
+<tr>
+<td><code>fast_grpc/schema.py</code></td>
+<td>Create</td>
+<td>Frozen Schema IR dataclasses, fixed <code>generate_type_name</code>, <code>SchemaBuilder</code> (numbering, <code>__proto_reserved__</code>, strict mode, recursion, <code>Optional</code>, <code>oneof</code>, collision checks, map/enum validation)</td>
+</tr>
+<tr>
+<td><code>fast_grpc/descriptor.py</code></td>
+<td>Create</td>
+<td><code>build_file_descriptor_proto</code>, <code>seed_file_descriptor</code>, <code>register_file_schema</code> (isolated <code>DescriptorPool</code> + WKT/Default seeding)</td>
+</tr>
+<tr>
+<td><code>fast_grpc/codec.py</code></td>
+<td>Create</td>
+<td>Native <code>FieldDescriptor</code>-driven <code>pydantic_to_message</code>, <code>dict_to_message</code>, <code>message_to_pydantic</code></td>
+</tr>
+<tr>
+<td><code>fast_grpc/proto.py</code></td>
+<td>Modify</td>
+<td><code>render_proto_file(FileSchema)</code>, <code>ProtoBuilder</code> delegating to <code>SchemaBuilder</code>, rename <code>ClientBuilder</code>'s internal field model to <code>ClientProtoField</code></td>
+</tr>
+<tr>
+<td><code>fast_grpc/utils.py</code></td>
+<td>Modify</td>
+<td>Re-export <code>codec</code> functions; fix <code>protoc_compile</code> (optional <code>grpc_tools</code> check, single-file compile, ordered <code>-I</code> paths, stderr capture)</td>
+</tr>
+<tr>
+<td><code>fast_grpc/service.py</code></td>
+<td>Modify</td>
+<td>Extend <code>BoundService</code> with <code>descriptor_pool</code> &amp; <code>service_descriptor</code>; add <code>bind_service_with_descriptor</code> using <code>grpc.method_handlers_generic_handler</code>; make <code>Service.bind_to_server</code> purely in-memory</td>
+</tr>
+<tr>
+<td><code>fast_grpc/app.py</code></td>
+<td>Modify</td>
+<td>Remove runtime <code>setup()</code>/<code>auto_gen_proto</code>/<code>compile_proto</code>/<code>generate_mypy</code>; add <code>strict_field_numbers</code>, <code>build_schemas</code>, <code>export_proto</code>, <code>compile_proto</code>; in-memory <code>add_to_server</code> with shared isolated <code>DescriptorPool</code>; <code>enable_server_reflection(..., pool=...)</code></td>
+</tr>
+<tr>
+<td><code>fast_grpc/server.py</code></td>
+<td>Modify</td>
+<td>Pass isolated <code>DescriptorPool</code> from <code>bound_services</code> into <code>enable_server_reflection</code></td>
+</tr>
+<tr>
+<td><code>fast_grpc/cli.py</code></td>
+<td>Create</td>
+<td>Stdlib <code>argparse</code> CLI: <code>load_app_target</code>, <code>fast-grpc proto export</code>, <code>fast-grpc proto compile</code></td>
+</tr>
+<tr>
+<td><code>fast_grpc/__init__.py</code></td>
+<td>Modify</td>
+<td>Export <code>ProtoField</code>, <code>Sint32</code>, <code>Sint64</code>, <code>Float</code>, <code>Timestamp</code></td>
+</tr>
+<tr>
+<td><code>tests/test_schema.py</code>, <code>tests/test_descriptor.py</code>, <code>tests/test_codec.py</code>, <code>tests/test_cli.py</code></td>
+<td>Create</td>
+<td>Unit test suites for Schema IR, Descriptor compiler, Codec, and CLI</td>
+</tr>
+<tr>
+<td><code>tests/test_types.py</code>, <code>tests/test_proto.py</code>, <code>tests/test_utils.py</code>, <code>tests/test_service.py</code>, <code>tests/test_app.py</code>, <code>tests/test_server.py</code>, <code>tests/test_e2e.py</code>, <code>tests/test_production_features.py</code>, <code>tests/test_compatibility.py</code></td>
+<td>Modify</td>
+<td>Update tests for Stage 2 APIs &amp; add wire-compatibility + read-only CWD + multi-app isolation E2E tests</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="task-1-type-system-extensions-fast_grpctypespy-packaging-pyprojecttoml">Task 1: Type System Extensions (<code>fast_grpc/types.py</code>) &amp; Packaging (<code>pyproject.toml</code>)</h3>
+<p><strong>Files:</strong>
+- Modify: <code>fast_grpc/types.py:1-38</code>
+- Modify: <code>pyproject.toml:10-40</code>
+- Modify: <code>tests/test_types.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: existing <code>ProtoTag</code>, <code>PYTHON_TO_PROTOBUF_TYPES</code> in <code>fast_grpc/types.py</code>
+- Produces:
+  ```python
+  class ProtoField:
+      <strong>slots</strong> = ("number", "name")
+      number: int
+      name: str | None
+      def <strong>init</strong>(self, number: int, *, name: str | None = None) -&gt; None: ...</p>
+<p>Sint32 = Annotated[int, Field(ge=-(2<strong>31), lt=2</strong>31), ProtoTag(name="sint32")]
+  Sint64 = Annotated[int, Field(ge=-(2<strong>63), lt=2</strong>63), ProtoTag(name="sint64")]
+  Float = Annotated[float, ProtoTag(name="float")]
+  Timestamp = Annotated[datetime, ProtoTag(name="google.protobuf.Timestamp", package="google/protobuf/timestamp.proto")]
+  <code>``
+  Plus</code>pyproject.toml<code></code>[tool.poetry.extras]<code></code>tools = ["grpcio-tools"]<code>and</code>[tool.poetry.scripts]<code></code>fast-grpc = "fast_grpc.cli:main"`.</p>
+<ul>
+<li>[ ] <strong>Step 1: Write failing tests in <code>tests/test_types.py</code></strong></li>
+</ul>
+<pre><code class="language-python">class TestProtoFieldAnnotation:
+    def test_valid_number_and_name(self):
+        pf = ProtoField(1)
+        assert pf.number == 1 and pf.name is None
+        pf2 = ProtoField(42, name=&quot;text_payload&quot;)
+        assert pf2.number == 42 and pf2.name == &quot;text_payload&quot;
+
+    @pytest.mark.parametrize(&quot;bad&quot;, [0, -1, True, False, 19000, 19500, 19999, 536_870_912])
+    def test_invalid_numbers_raise(self, bad):
+        with pytest.raises(ValueError):
+            ProtoField(bad)
+
+    @pytest.mark.parametrize(&quot;bad_name&quot;, [&quot;&quot;, &quot;123abc&quot;, &quot;bad-name&quot;, &quot;a b&quot;])
+    def test_invalid_names_raise(self, bad_name):
+        with pytest.raises(ValueError):
+            ProtoField(1, name=bad_name)
+
+
+def test_new_type_aliases():
+    for alias, expected_name, expected_pkg in (
+        (Sint32, &quot;sint32&quot;, &quot;&quot;),
+        (Sint64, &quot;sint64&quot;, &quot;&quot;),
+        (Float, &quot;float&quot;, &quot;&quot;),
+        (Timestamp, &quot;google.protobuf.Timestamp&quot;, &quot;google/protobuf/timestamp.proto&quot;),
+    ):
+        tags = [a for a in get_args(alias)[1:] if isinstance(a, ProtoTag)]
+        assert len(tags) == 1
+        assert tags[0].name == expected_name
+        assert tags[0].package == expected_pkg
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: Run tests to verify failure</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_types.py -v</code>
+Expected: FAIL (<code>ImportError</code> for <code>ProtoField</code>, <code>Sint32</code>, <code>Sint64</code>, <code>Float</code>, <code>Timestamp</code>)</p>
+<ul>
+<li>
+<p>[ ] <strong>Step 3: Update <code>fast_grpc/types.py</code> and <code>pyproject.toml</code></strong></p>
+</li>
+<li>
+<p>In <code>fast_grpc/types.py</code>: implement <code>ProtoField</code> (with <code>__slots__</code>, <code>__repr__</code>, <code>__eq__</code>, <code>__hash__</code>, validating <code>isinstance(number, int) and not isinstance(number, bool)</code>, <code>1 &lt;= number &lt;= 536_870_911</code>, not <code>19_000 &lt;= number &lt;= 19_999</code>, and <code>re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name)</code> when <code>name is not None</code>), and add <code>Sint32</code>, <code>Sint64</code>, <code>Float</code>, <code>Timestamp</code>.</p>
+</li>
+<li>
+<p>In <code>pyproject.toml</code>: mark <code>grpcio-tools = {version = "&gt;=1.60.0", optional = true}</code> under <code>[tool.poetry.dependencies]</code>, add <code>[tool.poetry.extras]</code> <code>tools = ["grpcio-tools"]</code>, add <code>grpcio-tools = "&gt;=1.60.0"</code> under <code>[tool.poetry.group.dev.dependencies]</code>, and add <code>[tool.poetry.scripts]</code> <code>fast-grpc = "fast_grpc.cli:main"</code>.</p>
+</li>
+<li>
+<p>[ ] <strong>Step 4: Run tests and mypy to verify pass</strong></p>
+</li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_types.py -v &amp;&amp; poetry run mypy fast_grpc/types.py</code>
+Expected: PASS</p>
+<ul>
+<li>[ ] <strong>Step 5: Commit</strong></li>
+</ul>
+<pre><code class="language-bash">git add fast_grpc/types.py pyproject.toml tests/test_types.py
+git commit -m &quot;feat(types): add ProtoField, Timestamp, Sint32/64, Float aliases and configure tools extra + CLI script&quot;
+</code></pre>
+<hr />
+<h3 id="task-2-unified-schema-ir-schemabuilder-fast_grpcschemapy">Task 2: Unified Schema IR &amp; <code>SchemaBuilder</code> (<code>fast_grpc/schema.py</code>)</h3>
+<p><strong>Files:</strong>
+- Create: <code>fast_grpc/schema.py</code>
+- Create: <code>tests/test_schema.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>ProtoField</code>, <code>ProtoTag</code>, <code>PYTHON_TO_PROTOBUF_TYPES</code>, <code>Empty</code> (Task 1); <code>MethodMode</code>, <code>Service</code> (<code>fast_grpc/service.py</code>); <code>camel_to_snake</code> (<code>fast_grpc/utils.py</code>)
+- Produces:
+  ```python
+  @dataclass(frozen=True)
+  class EnumValueSchema:
+      name: str
+      number: int</p>
+<p>@dataclass(frozen=True)
+  class EnumSchema:
+      name: str
+      values: tuple[EnumValueSchema, ...]</p>
+<p>@dataclass(frozen=True)
+  class FieldSchema:
+      name: str
+      number: int
+      proto_type: str
+      kind: Literal["scalar", "message", "enum", "repeated", "map"]
+      optional: bool = False
+      map_key_type: str | None = None
+      map_value_kind: Literal["scalar", "message", "enum"] | None = None
+      map_value_type: str | None = None
+      element_kind: Literal["scalar", "message", "enum"] | None = None
+      package: str = ""
+      oneof_name: str | None = None</p>
+<p>@dataclass(frozen=True)
+  class OneofSchema:
+      name: str
+      fields: tuple[FieldSchema, ...]</p>
+<p>@dataclass(frozen=True)
+  class MessageSchema:
+      name: str
+      fields: tuple[FieldSchema, ...]
+      oneofs: tuple[OneofSchema, ...] = ()
+      reserved_numbers: tuple[int | tuple[int, int], ...] = ()
+      reserved_names: tuple[str, ...] = ()</p>
+<p>@dataclass(frozen=True)
+  class MethodSchema:
+      name: str
+      input_type: str
+      output_type: str
+      client_streaming: bool = False
+      server_streaming: bool = False</p>
+<p>@dataclass(frozen=True)
+  class ServiceSchema:
+      name: str
+      methods: tuple[MethodSchema, ...]</p>
+<p>@dataclass(frozen=True)
+  class FileSchema:
+      name: str
+      package: str
+      dependencies: tuple[str, ...]
+      enums: dict[str, EnumSchema]
+      messages: dict[str, MessageSchema]
+      services: tuple[ServiceSchema, ...]</p>
+<p>def generate_type_name(type_: Any) -&gt; str: ...</p>
+<p>class SchemaBuilder:
+      def <strong>init</strong>(
+          self,
+          package: str,
+          *,
+          file_name: str | None = None,
+          type_mapping: dict[type, ProtoTag] | None = None,
+          strict_field_numbers: bool = False,
+      ) -&gt; None: ...
+      def add_service(self, service: Service) -&gt; "SchemaBuilder": ...
+      def convert_message(self, schema: type[BaseModel]) -&gt; MessageSchema: ...
+      def convert_enum(self, schema: type[IntEnum]) -&gt; EnumSchema: ...
+      def build(self) -&gt; FileSchema: ...
+  ```</p>
+<ul>
+<li>[ ] <strong>Step 1: Write failing tests in <code>tests/test_schema.py</code></strong></li>
+</ul>
+<p>Pin every schema rule from Spec Section 5.3:</p>
+<pre><code class="language-python">def test_generate_type_name_handles_generics():
+    T = TypeVar(&quot;T&quot;)
+    class User(BaseModel):
+        name: str
+    class Resp(BaseModel, Generic[T]):
+        data: T
+    assert generate_type_name(list[User]) == &quot;UserList&quot;
+    assert generate_type_name(dict[str, User]) == &quot;StrUserDict&quot;
+    assert generate_type_name(Resp[list[User]]) == &quot;UserListResp&quot;
+
+
+def test_explicit_field_numbers_reserved_and_stacked_annotations():
+    class TextMsg(BaseModel):
+        text: Annotated[str, ProtoField(1)]
+    class ImgMsg(BaseModel):
+        url: Annotated[str, ProtoField(1)]
+    class User(BaseModel):
+        __proto_reserved__ = (2, (5, 7), &quot;legacy&quot;)
+        id: Annotated[Uint64, ProtoField(1)]
+        email: Annotated[str | None, ProtoField(3)] = None
+        bio: Annotated[str, ProtoField(4)] | None = None
+        created_at: Annotated[Timestamp, ProtoField(8)]
+        payload: Annotated[TextMsg, ProtoField(9)] | Annotated[ImgMsg, ProtoField(10, name=&quot;img&quot;)]
+
+    builder = SchemaBuilder(&quot;users&quot;, strict_field_numbers=True)
+    msg = builder.convert_message(User)
+    by_name = {f.name: f for f in msg.fields}
+    assert by_name[&quot;id&quot;].number == 1 and by_name[&quot;id&quot;].proto_type == &quot;uint64&quot;
+    assert by_name[&quot;email&quot;].number == 3 and by_name[&quot;email&quot;].optional is True
+    assert by_name[&quot;bio&quot;].number == 4 and by_name[&quot;bio&quot;].optional is True
+    assert by_name[&quot;created_at&quot;].number == 8 and by_name[&quot;created_at&quot;].proto_type == &quot;google.protobuf.Timestamp&quot;
+    assert len(msg.oneofs) == 1
+    assert [(f.name, f.number, f.proto_type) for f in msg.oneofs[0].fields] == [
+        (&quot;payload_text_msg&quot;, 9, &quot;TextMsg&quot;),
+        (&quot;img&quot;, 10, &quot;ImgMsg&quot;),
+    ]
+    assert msg.reserved_numbers == (2, (5, 7))
+    assert msg.reserved_names == (&quot;legacy&quot;,)
+    assert &quot;google/protobuf/timestamp.proto&quot; in builder.build().dependencies
+
+
+def test_numbering_validation_errors():
+    class Mixed(BaseModel):
+        a: Annotated[str, ProtoField(1)]
+        b: str
+    with pytest.raises(ValueError, match=&quot;mixes&quot;):
+        SchemaBuilder(&quot;p&quot;).convert_message(Mixed)
+
+    class Unnumbered(BaseModel):
+        a: str
+    with pytest.raises(ValueError, match=&quot;strict_field_numbers&quot;):
+        SchemaBuilder(&quot;p&quot;, strict_field_numbers=True).convert_message(Unnumbered)
+
+    class Dup(BaseModel):
+        a: Annotated[str, ProtoField(1)]
+        b: Annotated[int, ProtoField(1)]
+    with pytest.raises(ValueError, match=&quot;Duplicate field number&quot;):
+        SchemaBuilder(&quot;p&quot;).convert_message(Dup)
+
+    class HitsReserved(BaseModel):
+        __proto_reserved__ = ((2, 4), &quot;old&quot;)
+        a: Annotated[str, ProtoField(3)]
+    with pytest.raises(ValueError, match=&quot;reserved&quot;):
+        SchemaBuilder(&quot;p&quot;).convert_message(HitsReserved)
+
+    class HitsReservedName(BaseModel):
+        __proto_reserved__ = (&quot;old&quot;,)
+        old: Annotated[str, ProtoField(1)]
+    with pytest.raises(ValueError, match=&quot;reserved&quot;):
+        SchemaBuilder(&quot;p&quot;).convert_message(HitsReservedName)
+
+    class OuterOneofNumber(BaseModel):
+        x: Annotated[int | str, ProtoField(1)]
+    with pytest.raises(ValueError, match=&quot;oneof|Union&quot;):
+        SchemaBuilder(&quot;p&quot;).convert_message(OuterOneofNumber)
+
+
+def test_unnumbered_auto_assignment_skips_reserved():
+    class Auto(BaseModel):
+        __proto_reserved__ = (1, (3, 4))
+        a: str
+        b: int
+    msg = SchemaBuilder(&quot;p&quot;).convert_message(Auto)
+    assert [f.number for f in msg.fields] == [2, 5]
+
+
+def test_recursive_self_referential_model():
+    class Node(BaseModel):
+        value: str
+        children: list[&quot;Node&quot;] = []
+        parent: &quot;Node | None&quot; = None
+    Node.model_rebuild()
+    file_schema = SchemaBuilder(&quot;tree&quot;)
+    msg = file_schema.convert_message(Node)
+    by_name = {f.name: f for f in msg.fields}
+    assert by_name[&quot;children&quot;].kind == &quot;repeated&quot; and by_name[&quot;children&quot;].proto_type == &quot;Node&quot;
+    assert by_name[&quot;parent&quot;].kind == &quot;message&quot; and by_name[&quot;parent&quot;].optional is True
+
+
+def test_cross_module_duplicate_name_collision():
+    M1 = type(&quot;Shared&quot;, (BaseModel,), {&quot;__annotations__&quot;: {&quot;x&quot;: str}})
+    M2 = type(&quot;Shared&quot;, (BaseModel,), {&quot;__annotations__&quot;: {&quot;y&quot;: int}})
+    builder = SchemaBuilder(&quot;p&quot;)
+    builder.convert_message(M1)
+    with pytest.raises(ValueError, match=&quot;Duplicate protobuf type name&quot;):
+        builder.convert_message(M2)
+
+
+def test_union_optional_map_repeated_and_enum_validations():
+    class BadMapKey(BaseModel):
+        m: dict[float, str]
+    with pytest.raises(ValueError, match=&quot;map key&quot;):
+        SchemaBuilder(&quot;p&quot;).convert_message(BadMapKey)
+
+    class NestedList(BaseModel):
+        xs: list[list[int]]
+    with pytest.raises(ValueError, match=&quot;repeated&quot;):
+        SchemaBuilder(&quot;p&quot;).convert_message(NestedList)
+
+    class RepeatedInOneof(BaseModel):
+        x: list[str] | int
+    with pytest.raises(ValueError, match=&quot;oneof&quot;):
+        SchemaBuilder(&quot;p&quot;).convert_message(RepeatedInOneof)
+
+    class DupProtoTypeOneof(BaseModel):
+        x: int | Int32
+    with pytest.raises(ValueError, match=&quot;Duplicate&quot;):
+        SchemaBuilder(&quot;p&quot;).convert_message(DupProtoTypeOneof)
+
+    class OptContainers(BaseModel):
+        tags: list[str] | None = None
+        meta: dict[str, int] | None = None
+    msg = SchemaBuilder(&quot;p&quot;).convert_message(OptContainers)
+    assert all(not f.optional for f in msg.fields)
+
+    class NoZero(IntEnum):
+        ONE = 1
+    with pytest.raises(ValueError, match=&quot;0&quot;):
+        SchemaBuilder(&quot;p&quot;).convert_enum(NoZero)
+
+    class ZeroSecond(IntEnum):
+        ACTIVE = 1
+        UNKNOWN = 0
+        DISABLED = 2
+    enum_schema = SchemaBuilder(&quot;p&quot;).convert_enum(ZeroSecond)
+    assert [(v.name, v.number) for v in enum_schema.values] == [
+        (&quot;ZERO_SECOND_UNKNOWN&quot;, 0),
+        (&quot;ZERO_SECOND_ACTIVE&quot;, 1),
+        (&quot;ZERO_SECOND_DISABLED&quot;, 2),
+    ]
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: Run tests to verify failure</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_schema.py -v</code>
+Expected: FAIL (<code>ModuleNotFoundError: No module named 'fast_grpc.schema'</code>)</p>
+<ul>
+<li>[ ] <strong>Step 3: Implement <code>fast_grpc/schema.py</code></strong></li>
+</ul>
+<p>Implement all IR dataclasses, fixed <code>generate_type_name</code> (check <code>get_origin(type_)</code> BEFORE <code>isinstance(type_, type)</code>), and <code>SchemaBuilder</code> per Spec Section 5.3:
+- Copy <code>PYTHON_TO_PROTOBUF_TYPES</code> into <code>self._type_mapping</code>.
+- Unwrap both outer <code>field_info.metadata</code> and inner <code>typing.Annotated[...]</code> (extracting <code>ProtoField</code> and <code>ProtoTag</code>), and handle both <code>typing.Union</code> and <code>types.UnionType</code>.
+- Register <code>self._name_to_python_type[name] = schema</code> and placeholder entry BEFORE recursing into <code>schema.model_fields</code> to break recursion cycles cleanly and detect cross-module name collisions.
+- Validate <code>__proto_reserved__</code>, numbering consistency (no mixing, <code>strict_field_numbers</code>, reserved collision checks, skip reserved &amp; <code>19000..19999</code> on auto-numbering), map key whitelist, <code>repeated</code>/<code>map</code> nesting limits, <code>oneof</code> rules, and proto3 enum zero-first ordering.</p>
+<ul>
+<li>[ ] <strong>Step 4: Run tests and mypy to verify pass</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_schema.py -v &amp;&amp; poetry run mypy fast_grpc/schema.py</code>
+Expected: PASS</p>
+<ul>
+<li>[ ] <strong>Step 5: Commit</strong></li>
+</ul>
+<pre><code class="language-bash">git add fast_grpc/schema.py tests/test_schema.py
+git commit -m &quot;feat(schema): add unified Schema IR and SchemaBuilder with field numbers, reserved, optional, oneof, and recursion&quot;
+</code></pre>
+<hr />
+<h3 id="task-3-in-memory-descriptor-compiler-fast_grpcdescriptorpy">Task 3: In-Memory Descriptor Compiler (<code>fast_grpc/descriptor.py</code>)</h3>
+<p><strong>Files:</strong>
+- Create: <code>fast_grpc/descriptor.py</code>
+- Create: <code>tests/test_descriptor.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>FileSchema</code>, <code>MessageSchema</code>, <code>FieldSchema</code>, <code>OneofSchema</code>, <code>EnumSchema</code>, <code>ServiceSchema</code> (Task 2); <code>snake_to_camel</code> (<code>fast_grpc/utils.py</code>)
+- Produces:
+  ```python
+  def build_file_descriptor_proto(schema: FileSchema) -&gt; descriptor_pb2.FileDescriptorProto: ...</p>
+<p>def seed_file_descriptor(
+      pool: descriptor_pool.DescriptorPool,
+      file_descriptor: FileDescriptor,
+  ) -&gt; None: ...</p>
+<p>def register_file_schema(
+      pool: descriptor_pool.DescriptorPool,
+      schema: FileSchema,
+  ) -&gt; FileDescriptor: ...
+  ```</p>
+<ul>
+<li>[ ] <strong>Step 1: Write failing tests in <code>tests/test_descriptor.py</code></strong></li>
+</ul>
+<pre><code class="language-python">def test_build_and_register_complex_schema_in_memory():
+    class Leaf(BaseModel):
+        tag: Annotated[str, ProtoField(1)]
+
+    class Tree(BaseModel):
+        __proto_reserved__ = (2, (10, 12), &quot;legacy&quot;)
+        name: Annotated[str, ProtoField(1)]
+        opt_note: Annotated[str | None, ProtoField(3)] = None
+        parent: Annotated[&quot;Tree | None&quot;, ProtoField(4)] = None
+        children: Annotated[list[&quot;Tree&quot;], ProtoField(5)] = []
+        labels: Annotated[dict[str, int], ProtoField(6)] = {}
+        payload: Annotated[Leaf, ProtoField(7)] | Annotated[int, ProtoField(8)] | None = None
+        created_at: Annotated[Timestamp | None, ProtoField(9)] = None
+    Tree.model_rebuild()
+
+    srv = Service(&quot;TreeSvc&quot;, &quot;tree.proto&quot;)
+    @srv.unary_unary()
+    async def echo(req: Tree) -&gt; Tree:
+        return req
+
+    file_schema = SchemaBuilder(&quot;tree&quot;, file_name=&quot;tree.proto&quot;).add_service(srv).build()
+    fdp = build_file_descriptor_proto(file_schema)
+    tree_dp = next(m for m in fdp.message_type if m.name == &quot;Tree&quot;)
+    # Reserved range end is exclusive: (10, 12) inclusive -&gt; start=10, end=13
+    assert any(r.start == 10 and r.end == 13 for r in tree_dp.reserved_range)
+    assert &quot;legacy&quot; in list(tree_dp.reserved_name)
+    # Real oneof (&quot;payload&quot;) MUST precede synthetic proto3_optional oneofs (&quot;_opt_note&quot;, ...)
+    assert tree_dp.oneof_decl[0].name == &quot;payload&quot;
+
+    pool = descriptor_pool.DescriptorPool()
+    fd = register_file_schema(pool, file_schema)
+    TreeCls = message_factory.GetMessageClass(fd.message_types_by_name[&quot;Tree&quot;])
+    msg = TreeCls(name=&quot;root&quot;, labels={&quot;k&quot;: 1}, payload_int32=99)
+    assert msg.WhichOneof(&quot;payload&quot;) == &quot;payload_int32&quot;
+    assert not msg.HasField(&quot;opt_note&quot;)
+    assert fd.services_by_name[&quot;TreeSvc&quot;].full_name == &quot;tree.TreeSvc&quot;
+
+
+def test_isolated_pools_allow_same_proto_filename_without_collision():
+    class A(BaseModel):
+        x: str
+    class B(BaseModel):
+        y: int
+    b1 = SchemaBuilder(&quot;same&quot;, file_name=&quot;same.proto&quot;)
+    b1.convert_message(A)
+    b2 = SchemaBuilder(&quot;same&quot;, file_name=&quot;same.proto&quot;)
+    b2.convert_message(B)
+    fd1 = register_file_schema(descriptor_pool.DescriptorPool(), b1.build())
+    fd2 = register_file_schema(descriptor_pool.DescriptorPool(), b2.build())
+    assert &quot;A&quot; in fd1.message_types_by_name and &quot;B&quot; in fd2.message_types_by_name
+
+
+def test_unknown_dependency_raises_clear_error():
+    bad = FileSchema(
+        name=&quot;bad.proto&quot;, package=&quot;bad&quot;, dependencies=(&quot;nonexistent/foo.proto&quot;,),
+        enums={}, messages={}, services=(),
+    )
+    with pytest.raises(ValueError, match=&quot;nonexistent/foo.proto&quot;):
+        register_file_schema(descriptor_pool.DescriptorPool(), bad)
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: Run tests to verify failure</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_descriptor.py -v</code>
+Expected: FAIL (<code>ModuleNotFoundError: No module named 'fast_grpc.descriptor'</code>)</p>
+<ul>
+<li>[ ] <strong>Step 3: Implement <code>fast_grpc/descriptor.py</code></strong></li>
+</ul>
+<p>Implement <code>build_file_descriptor_proto</code>, <code>seed_file_descriptor</code>, and <code>register_file_schema</code> per Spec Section 5.4:
+- Map all 15 proto3 scalar names to <code>FieldDescriptorProto.TYPE_*</code>.
+- Emit real <code>OneofSchema</code> entries into <code>msg_dp.oneof_decl</code> FIRST, then emit synthetic <code>_{field.name}</code> <code>oneof_decl</code> entries for <code>field.optional</code> fields with <code>proto3_optional=True</code>.
+- Emit nested map entry message <code>snake_to_camel(field.name) + "Entry"</code> with <code>options.map_entry = True</code>, <code>key=1</code>, <code>value=2</code>, and <code>LABEL_REPEATED</code> <code>TYPE_MESSAGE</code> referencing <code>f".{schema.package}.{msg.name}.{entry_name}"</code> (when <code>schema.package</code> is non-empty, else <code>f".{msg.name}.{entry_name}"</code>).
+- Convert <code>reserved_numbers</code>: single <code>int</code> → <code>start=n, end=n+1</code>; tuple <code>(s, e)</code> → <code>start=s, end=e+1</code>.
+- Built-in WKT map (<code>google/protobuf/timestamp.proto</code>, <code>duration.proto</code>, <code>empty.proto</code>, <code>struct.proto</code>, <code>any.proto</code>, <code>wrappers.proto</code>, <code>field_mask.proto</code>) + <code>descriptor_pool.Default().FindFileByName(dep)</code> fallback + recursive idempotent <code>seed_file_descriptor</code>.</p>
+<ul>
+<li>[ ] <strong>Step 4: Run tests and mypy to verify pass</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_descriptor.py -v &amp;&amp; poetry run mypy fast_grpc/descriptor.py</code>
+Expected: PASS</p>
+<ul>
+<li>[ ] <strong>Step 5: Commit</strong></li>
+</ul>
+<pre><code class="language-bash">git add fast_grpc/descriptor.py tests/test_descriptor.py
+git commit -m &quot;feat(descriptor): add in-memory FileDescriptorProto compiler and isolated DescriptorPool seeder&quot;
+</code></pre>
+<hr />
+<h3 id="task-4-native-descriptor-driven-codec-fast_grpccodecpy">Task 4: Native Descriptor-Driven Codec (<code>fast_grpc/codec.py</code>)</h3>
+<p><strong>Files:</strong>
+- Create: <code>fast_grpc/codec.py</code>
+- Modify: <code>fast_grpc/utils.py:138-165</code>
+- Create: <code>tests/test_codec.py</code>
+- Verify: <code>tests/test_compatibility.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>google.protobuf.descriptor.FieldDescriptor</code>, <code>Message</code>, <code>pydantic.BaseModel</code>
+- Produces:
+  <code>python
+  def pydantic_to_message(schema: BaseModel, message_cls: type[Message]) -&gt; Message: ...
+  def dict_to_message(data: dict[str, Any], message_cls: type[Message]) -&gt; Message: ...
+  def message_to_pydantic(message: Message, pydantic_model: type[TModel]) -&gt; TModel: ...</code>
+  Re-exported in <code>fast_grpc/utils.py</code>.</p>
+<ul>
+<li>[ ] <strong>Step 1: Write failing tests in <code>tests/test_codec.py</code> (including Review Focus items #1, #2, #3)</strong></li>
+</ul>
+<pre><code class="language-python">def test_codec_datetime_string_and_timestamp_roundtrip():
+    class Event(BaseModel):
+        iso_dt: Annotated[datetime, ProtoField(1)]
+        ts_naive: Annotated[Timestamp, ProtoField(2)]
+        ts_aware: Annotated[Timestamp, ProtoField(3)]
+        uid: Annotated[UUID, ProtoField(4)]
+        raw_ascii4: Annotated[bytes, ProtoField(5)]
+        raw_bin: Annotated[bytes, ProtoField(6)]
+        dt_list: Annotated[list[Timestamp], ProtoField(7)] = []
+
+    cls = _compile_cls(Event)
+    uid = uuid4()
+    dt_naive = datetime(2026, 11, 29, 12, 30, 0)
+    dt_aware = datetime(2026, 11, 29, 12, 30, 0, tzinfo=timezone.utc)
+    orig = Event(
+        iso_dt=dt_naive, ts_naive=dt_naive, ts_aware=dt_aware,
+        uid=uid, raw_ascii4=b&quot;abcd&quot;, raw_bin=b&quot;\x00\xff\xfe\x01&quot;,
+        dt_list=[dt_naive],
+    )
+    pb = pydantic_to_message(orig, cls)
+    assert pb.raw_ascii4 == b&quot;abcd&quot;  # NOT base64-decoded!
+    assert pb.raw_bin == b&quot;\x00\xff\xfe\x01&quot;
+    restored = message_to_pydantic(pb, Event)
+    assert restored.iso_dt == dt_naive
+    assert restored.ts_naive == dt_naive
+    assert restored.ts_aware.replace(tzinfo=None) == dt_naive
+    assert restored.uid == uid
+    assert restored.raw_ascii4 == b&quot;abcd&quot;
+    assert restored.raw_bin == b&quot;\x00\xff\xfe\x01&quot;
+    assert restored.dt_list == [dt_naive]
+
+
+def test_codec_optional_scalars_and_optional_nested_message_none_vs_empty():
+    class Child(BaseModel):
+        label: str = &quot;&quot;
+    class Parent(BaseModel):
+        opt_str: str | None = None
+        opt_int: int | None = None
+        opt_bool: bool | None = None
+        child: Child | None = None
+
+    cls = _compile_cls(Parent)
+    # 1. All None -&gt; HasField False -&gt; restored as None
+    pb_none = pydantic_to_message(Parent(), cls)
+    for f in (&quot;opt_str&quot;, &quot;opt_int&quot;, &quot;opt_bool&quot;, &quot;child&quot;):
+        assert not pb_none.HasField(f)
+    assert message_to_pydantic(pb_none, Parent) == Parent()
+
+    # 2. Explicitly set to falsy / empty values -&gt; HasField True -&gt; restored as non-None!
+    explicit = Parent(opt_str=&quot;&quot;, opt_int=0, opt_bool=False, child=Child())
+    pb_set = pydantic_to_message(explicit, cls)
+    for f in (&quot;opt_str&quot;, &quot;opt_int&quot;, &quot;opt_bool&quot;, &quot;child&quot;):
+        assert pb_set.HasField(f)
+    restored = message_to_pydantic(pb_set, Parent)
+    assert restored.opt_str == &quot;&quot;
+    assert restored.opt_int == 0
+    assert restored.opt_bool is False
+    assert restored.child == Child()
+
+
+def test_codec_oneof_bool_enum_int_precedence_and_models_and_flat_pb2():
+    class Color(IntEnum):
+        UNKNOWN = 0
+        RED = 1
+    class Alpha(BaseModel):
+        a: str
+    class Beta(BaseModel):
+        b: int
+    class MixedOneof(BaseModel):
+        flag_or_num: bool | Color | int | None = None
+        body: Alpha | Beta | None = None
+
+    cls = _compile_cls(MixedOneof)
+    for val, expected_branch in (
+        (True, &quot;flag_or_num_bool&quot;),
+        (Color.RED, &quot;flag_or_num_color&quot;),
+        (7, &quot;flag_or_num_int32&quot;),
+    ):
+        pb = pydantic_to_message(MixedOneof(flag_or_num=val), cls)
+        assert pb.WhichOneof(&quot;flag_or_num&quot;) == expected_branch
+        assert message_to_pydantic(pb, MixedOneof).flag_or_num == val
+
+    pb_alpha = pydantic_to_message(MixedOneof(body=Alpha(a=&quot;hi&quot;)), cls)
+    assert pb_alpha.WhichOneof(&quot;body&quot;) == &quot;body_alpha&quot;
+    assert message_to_pydantic(pb_alpha, MixedOneof).body == Alpha(a=&quot;hi&quot;)
+
+    # Flat-field Pydantic model over same proto oneof (Pb2Service style)
+    class FlatBody(BaseModel):
+        body_alpha: Alpha | None = None
+        body_beta: Beta | None = None
+    assert message_to_pydantic(pb_alpha, FlatBody) == FlatBody(body_alpha=Alpha(a=&quot;hi&quot;), body_beta=None)
+
+
+def test_codec_maps_repeated_and_recursive_trees():
+    class Item(BaseModel):
+        title: str
+    class Node(BaseModel):
+        name: str
+        items: dict[str, Item] = {}
+        counts: dict[str, int] = {}
+        children: list[&quot;Node&quot;] = []
+    Node.model_rebuild()
+
+    cls = _compile_cls(Node)
+    tree = Node(name=&quot;r&quot;, items={&quot;a&quot;: Item(title=&quot;t&quot;)}, counts={&quot;x&quot;: 2}, children=[Node(name=&quot;c&quot;)])
+    restored = message_to_pydantic(pydantic_to_message(tree, cls), Node)
+    assert restored == tree
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: Run tests to verify failure</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_codec.py -v</code>
+Expected: FAIL (<code>ModuleNotFoundError: No module named 'fast_grpc.codec'</code>)</p>
+<ul>
+<li>[ ] <strong>Step 3: Implement <code>fast_grpc/codec.py</code> and re-export in <code>fast_grpc/utils.py</code></strong></li>
+</ul>
+<p>Implement <code>pydantic_to_message</code>, <code>dict_to_message</code>, and <code>message_to_pydantic</code> per Spec Section 5.5:
+- Identify real oneofs via <code>not (len(oneof.fields) == 1 and oneof.fields[0].proto3_optional)</code>.
+- In <code>_match_oneof_branch(value, oneof_desc)</code>: check <code>BaseModel</code> subclass (matching <code>generate_type_name(type(val))</code> == <code>f.message_type.name</code>), then <code>bool</code> (BEFORE <code>int</code>), <code>IntEnum</code> (BEFORE <code>int</code>), <code>datetime</code> (matching <code>google.protobuf.Timestamp</code> first, then <code>TYPE_STRING</code>), <code>UUID</code> (<code>TYPE_STRING</code>), <code>bytes</code> (<code>TYPE_BYTES</code>), <code>str</code> (<code>TYPE_STRING</code>), <code>int</code> (integer scalar types), <code>float</code> (<code>TYPE_FLOAT</code>/<code>TYPE_DOUBLE</code>).
+- For nested messages (<code>TYPE_MESSAGE</code>), use <code>sub = GetMessageClass(field.message_type)(); _populate_message(val, sub); getattr(msg, field.name).CopyFrom(sub)</code> so even an empty <code>Child()</code> marks <code>HasField(field.name) == True</code>.
+- For <code>google.protobuf.Timestamp</code>: write via <code>getattr(msg, field.name).FromDatetime(val)</code> (preserving UTC for aware datetimes and accepting naive datetimes), read via <code>getattr(message, field.name).ToDatetime()</code>.
+- For <code>message_to_pydantic</code>: inspect <code>pydantic_model.model_fields</code> to know whether a field accepts <code>None</code> (handling <code>typing.Union</code> and <code>types.UnionType</code>) and whether a real <code>oneof</code> is modeled as a single Union field (<code>oneof.name in model_fields</code>) or flat branch fields.
+- In <code>fast_grpc/utils.py</code>, replace <code>dict_to_message</code>, <code>message_to_pydantic</code>, <code>pydantic_to_message</code> bodies with re-exports from <code>fast_grpc.codec</code>.</p>
+<ul>
+<li>[ ] <strong>Step 4: Run tests and mypy to verify pass</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_codec.py tests/test_compatibility.py -v &amp;&amp; poetry run mypy fast_grpc/codec.py fast_grpc/utils.py</code>
+Expected: PASS</p>
+<ul>
+<li>[ ] <strong>Step 5: Commit</strong></li>
+</ul>
+<pre><code class="language-bash">git add fast_grpc/codec.py fast_grpc/utils.py tests/test_codec.py
+git commit -m &quot;feat(codec): add native FieldDescriptor-driven Protobuf &lt;-&gt; Pydantic codec&quot;
+</code></pre>
+<hr />
+<h3 id="task-5-proto-renderer-fast_grpcprotopy-fixed-protoc_compile-fast_grpcutilspy">Task 5: <code>.proto</code> Renderer (<code>fast_grpc/proto.py</code>) &amp; Fixed <code>protoc_compile()</code> (<code>fast_grpc/utils.py</code>)</h3>
+<p><strong>Files:</strong>
+- Modify: <code>fast_grpc/proto.py</code>
+- Modify: <code>fast_grpc/utils.py:216-254</code>
+- Modify: <code>tests/test_proto.py</code>, <code>tests/test_utils.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>SchemaBuilder</code>, <code>FileSchema</code>, <code>generate_type_name</code> (Task 2)
+- Produces:
+  - <code>render_proto_file(file_schema: FileSchema) -&gt; str</code> in <code>fast_grpc/proto.py</code>
+  - <code>ProtoBuilder(package: str, type_mapping=None, *, file_name=None, strict_field_numbers=False)</code> with <code>.add_service(service)</code> and <code>.get_proto()</code> returning a <code>FileSchema</code> (with a <code>.render_proto_file() -&gt; str</code> convenience method on <code>FileSchema</code> or rendered via <code>render_proto_file(file_schema)</code>)
+  - <code>ClientProtoField</code> (internal template model for <code>ClientBuilder</code> in <code>fast_grpc/proto.py</code>)
+  - Fixed <code>protoc_compile(proto: Path, python_out: str | Path = ".", grpc_python_out: str | Path = ".", proto_paths: Optional[Sequence[str | Path]] = None, generate_mypy: bool = False) -&gt; None</code> in <code>fast_grpc/utils.py</code></p>
+<ul>
+<li>[ ] <strong>Step 1: Write failing tests in <code>tests/test_proto.py</code> and <code>tests/test_utils.py</code></strong></li>
+</ul>
+<p>In <code>tests/test_proto.py</code>, add tests for <code>render_proto_file</code> rendering <code>optional</code>, <code>oneof</code>, <code>reserved</code> numbers/ranges/names, <code>map&lt;K, V&gt;</code>, <code>repeated</code>, <code>import "google/protobuf/timestamp.proto"</code>, and streaming RPCs (and update existing <code>ProtoField</code> import to <code>ClientProtoField</code>):</p>
+<pre><code class="language-python">def test_render_proto_file_full_syntax():
+    class A(BaseModel):
+        x: Annotated[str, ProtoField(1)]
+    class B(BaseModel):
+        y: Annotated[int, ProtoField(1)]
+    class Req(BaseModel):
+        __proto_reserved__ = (2, (5, 7), &quot;old_name&quot;)
+        id: Annotated[Uint64, ProtoField(1)]
+        note: Annotated[str | None, ProtoField(3)] = None
+        ts: Annotated[Timestamp, ProtoField(4)]
+        body: Annotated[A, ProtoField(8)] | Annotated[B, ProtoField(9)]
+        tags: Annotated[list[str], ProtoField(10)] = []
+        meta: Annotated[dict[str, int], ProtoField(11)] = {}
+
+    srv = Service(&quot;Demo&quot;, &quot;demo.proto&quot;)
+    @srv.stream_stream()
+    async def chat(reqs: AsyncIterator[Req]) -&gt; AsyncIterator[Req]:
+        async for r in reqs:
+            yield r
+
+    text = render_proto_file(SchemaBuilder(&quot;demo&quot;, file_name=&quot;demo.proto&quot;).add_service(srv).build())
+    assert 'syntax = &quot;proto3&quot;;' in text
+    assert 'import &quot;google/protobuf/timestamp.proto&quot;;' in text
+    assert &quot;reserved 2, 5 to 7;&quot; in text
+    assert 'reserved &quot;old_name&quot;;' in text
+    assert &quot;optional string note = 3;&quot; in text
+    assert &quot;oneof body {&quot; in text
+    assert &quot;map&lt;string, int32&gt; meta = 11;&quot; in text
+    assert &quot;rpc Chat(stream Req) returns (stream Req);&quot; in text
+</code></pre>
+<p>In <code>tests/test_utils.py</code>, add tests for fixed <code>protoc_compile</code>:</p>
+<pre><code class="language-python">def test_protoc_compile_single_file_ignores_broken_sibling_and_supports_abs_path(tmp_path):
+    (tmp_path / &quot;broken.proto&quot;).write_text(&quot;THIS IS INVALID PROTO SYNTAX {{{&quot;)
+    good = tmp_path / &quot;good.proto&quot;
+    good.write_text('syntax = &quot;proto3&quot;;\npackage good;\nmessage Ping { string msg = 1; }\n')
+
+    protoc_compile(good, python_out=tmp_path, grpc_python_out=tmp_path)
+    assert (tmp_path / &quot;good_pb2.py&quot;).exists()
+    assert (tmp_path / &quot;good_pb2_grpc.py&quot;).exists()
+
+
+def test_protoc_compile_missing_grpc_tools_raises_import_error(tmp_path):
+    good = tmp_path / &quot;good.proto&quot;
+    good.write_text('syntax = &quot;proto3&quot;;\npackage good;\nmessage Ping { string msg = 1; }\n')
+    with patch(&quot;fast_grpc.utils.importlib.util.find_spec&quot;, return_value=None):
+        with pytest.raises(ImportError, match=&quot;grpcio-tools&quot;):
+            protoc_compile(good, python_out=tmp_path, grpc_python_out=tmp_path)
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: Run tests to verify failure</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_proto.py tests/test_utils.py -v</code>
+Expected: FAIL</p>
+<ul>
+<li>
+<p>[ ] <strong>Step 3: Implement <code>render_proto_file</code> &amp; delegate <code>ProtoBuilder</code> in <code>fast_grpc/proto.py</code>, and fix <code>protoc_compile</code> in <code>fast_grpc/utils.py</code></strong></p>
+</li>
+<li>
+<p>In <code>fast_grpc/proto.py</code>:</p>
+</li>
+<li>Re-export <code>generate_type_name</code> from <code>fast_grpc.schema</code>.</li>
+<li>Implement <code>render_proto_file(file_schema: FileSchema) -&gt; str</code> emitting valid <code>proto3</code> (<code>reserved</code> numbers/ranges &amp; names, <code>optional</code>, <code>repeated</code>, <code>map&lt;K, V&gt;</code>, <code>oneof</code>, <code>stream</code> prefixes, sorted <code>import</code>s) and add a <code>.render_proto_file()</code> method on <code>FileSchema</code> delegating to it.</li>
+<li>Refactor <code>ProtoBuilder</code> to delegate to <code>SchemaBuilder</code> (preserving <code>add_service</code>, <code>convert_message</code>, <code>convert_enum</code>, <code>get_proto</code>, and <code>_get_type_name</code> compatibility where needed) and remove dead <code>_base_types</code>.</li>
+<li>Rename <code>ClientBuilder</code>'s internal <code>ProtoField</code> class to <code>ClientProtoField</code> (keeping <code>ClientBuilder</code> and <code>proto_to_python_client</code> intact for Stage 4).</li>
+<li>In <code>fast_grpc/utils.py</code>:</li>
+<li>
+<p>Update <code>protoc_compile()</code> per Spec Section 5.7: check <code>importlib.util.find_spec("grpc_tools")</code>, compile ONLY <code>[str(proto)]</code> when <code>proto.is_file()</code>, build ordered deduplicated <code>-I</code> include list (<code>proto_paths</code> first, then <code>proto.parent</code> / <code>proto</code>, then <code>"."</code> if relative), create <code>python_out</code>/<code>grpc_python_out</code> dirs if missing, run <code>subprocess.run(..., capture_output=True, text=True)</code>, include <code>result.stderr</code> in <code>RuntimeError</code>.</p>
+</li>
+<li>
+<p>[ ] <strong>Step 4: Run tests and mypy to verify pass</strong></p>
+</li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_proto.py tests/test_utils.py -v &amp;&amp; poetry run mypy fast_grpc/proto.py fast_grpc/utils.py</code>
+Expected: PASS</p>
+<ul>
+<li>[ ] <strong>Step 5: Commit</strong></li>
+</ul>
+<pre><code class="language-bash">git add fast_grpc/proto.py fast_grpc/utils.py fast_grpc/schema.py tests/test_proto.py tests/test_utils.py
+git commit -m &quot;feat(proto): render proto3 from Schema IR and fix single-file/arbitrary-path protoc_compile&quot;
+</code></pre>
+<hr />
+<h3 id="task-6-pure-in-memory-binding-fastgrpc-buildruntime-separation-serverrunner-pool-coordination">Task 6: Pure In-Memory Binding, <code>FastGRPC</code> Build/Runtime Separation &amp; <code>ServerRunner</code> Pool Coordination</h3>
+<p><strong>Files:</strong>
+- Modify: <code>fast_grpc/service.py</code>
+- Modify: <code>fast_grpc/app.py</code>
+- Modify: <code>fast_grpc/server.py</code>
+- Modify: <code>fast_grpc/__init__.py</code>
+- Modify: <code>tests/test_service.py</code>, <code>tests/test_app.py</code>, <code>tests/test_server.py</code>, <code>tests/test_production_features.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>SchemaBuilder</code>, <code>FileSchema</code> (Task 2); <code>register_file_schema</code>, <code>seed_file_descriptor</code> (Task 3); <code>render_proto_file</code>, fixed <code>protoc_compile</code> (Task 5)
+- Produces:
+  - <code>BoundService(service, pb_full_name, servicer_class=None, servicer_instance=..., descriptor_pool=None, service_descriptor=None)</code>
+  - <code>bind_service_with_descriptor(service, server, service_descriptor, descriptor_pool, middlewares, server_streaming_middlewares, default_timeout=None) -&gt; BoundService</code>
+  - <code>Service.bind_to_server(..., type_mapping=None, strict_field_numbers=False) -&gt; BoundService | None</code> (pure in-memory, zero disk!)
+  - <code>FastGRPC(*, name="FastGRPC", proto="fast_grpc.proto", type_mapping=None, timeout=None, lifespan=None, strict_field_numbers=False)</code> with:
+    - <code>build_schemas(*, strict_field_numbers: bool | None = None) -&gt; list[FileSchema]</code>
+    - <code>export_proto(output_dir: str | Path = ".", *, strict_field_numbers: bool | None = None) -&gt; list[Path]</code>
+    - <code>compile_proto(output_dir: str | Path = ".", *, python_out: str | Path | None = None, grpc_python_out: str | Path | None = None, proto_paths: Sequence[str | Path] = (), generate_mypy: bool = False, strict_field_numbers: bool | None = None) -&gt; list[Path]</code>
+    - <code>add_to_server(server) -&gt; list[BoundService]</code> (in-memory isolated <code>DescriptorPool</code>, zero disk writes)
+    - <code>enable_server_reflection(server, bound_services=None, extra_service_names=(), pool=None) -&gt; None</code>
+  - <code>fast_grpc/__init__.py</code> exports <code>ProtoField</code>, <code>Sint32</code>, <code>Sint64</code>, <code>Float</code>, <code>Timestamp</code>.</p>
+<ul>
+<li>[ ] <strong>Step 1: Write failing tests in <code>tests/test_app.py</code>, <code>tests/test_service.py</code>, <code>tests/test_server.py</code>, <code>tests/test_production_features.py</code></strong></li>
+</ul>
+<p>Key new tests to add (including Review Focus item #4):</p>
+<pre><code class="language-python">async def test_fastgrpc_removed_runtime_compile_params_and_setup():
+    assert not hasattr(FastGRPC, &quot;setup&quot;)
+    with pytest.raises(TypeError):
+        FastGRPC(auto_gen_proto=True)  # type: ignore
+
+
+async def test_add_to_server_pure_in_memory_zero_disk_writes(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    app = FastGRPC(name=&quot;MemSvc&quot;, proto=&quot;mem.proto&quot;)
+    @app.unary_unary()
+    async def ping(req: RequestModel) -&gt; ResponseModel:
+        return ResponseModel(reply=req.message)
+
+    mock_server = Mock(spec=grpc.aio.Server)
+    bound = app.add_to_server(mock_server)
+    assert len(bound) == 1
+    assert bound[0].pb_full_name == &quot;mem.MemSvc&quot;
+    assert bound[0].descriptor_pool is not None
+    assert bound[0].service_descriptor is not None
+    mock_server.add_generic_rpc_handlers.assert_called_once()
+    assert list(tmp_path.iterdir()) == []  # ZERO files created on disk!
+
+
+async def test_export_and_compile_proto_nested_path_and_absolute_guard(tmp_path):
+    app = FastGRPC(name=&quot;NestedSvc&quot;, proto=&quot;sub/greeter.proto&quot;)
+    @app.unary_unary()
+    async def ping(req: RequestModel) -&gt; ResponseModel:
+        return ResponseModel(reply=req.message)
+
+    exported = app.export_proto(tmp_path)
+    assert exported == [tmp_path / &quot;sub&quot; / &quot;greeter.proto&quot;]
+    assert exported[0].exists()
+
+    compiled = app.compile_proto(tmp_path)
+    assert compiled == [
+        tmp_path / &quot;sub&quot; / &quot;greeter_pb2.py&quot;,
+        tmp_path / &quot;sub&quot; / &quot;greeter_pb2_grpc.py&quot;,
+    ]
+    assert all(p.exists() for p in compiled)
+
+    abs_app = FastGRPC(name=&quot;AbsSvc&quot;, proto=str(tmp_path / &quot;abs.proto&quot;))
+    @abs_app.unary_unary()
+    async def p(req: RequestModel) -&gt; ResponseModel:
+        return ResponseModel(reply=req.message)
+    with pytest.raises(ValueError, match=&quot;absolute&quot;):
+        abs_app.export_proto(tmp_path / &quot;other_dir&quot;)
+
+
+async def test_strict_field_numbers_on_app_and_export():
+    app = FastGRPC(name=&quot;StrictSvc&quot;, proto=&quot;strict.proto&quot;, strict_field_numbers=True)
+    @app.unary_unary()
+    async def ping(req: RequestModel) -&gt; ResponseModel:
+        return ResponseModel(reply=req.message)
+    with pytest.raises(ValueError, match=&quot;strict_field_numbers&quot;):
+        app.build_schemas()
+</code></pre>
+<p>Update existing tests in <code>tests/test_app.py</code>, <code>tests/test_service.py</code>, <code>tests/test_server.py</code>, and <code>tests/test_production_features.py</code> that passed removed <code>auto_gen_proto</code>/<code>compile_proto</code> kwargs or mocked <code>ProtoBuilder</code>/<code>protoc_compile</code> inside <code>add_to_server</code>.</p>
+<ul>
+<li>[ ] <strong>Step 2: Run tests to verify failure</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_service.py tests/test_app.py tests/test_server.py tests/test_production_features.py -v</code>
+Expected: FAIL</p>
+<ul>
+<li>
+<p>[ ] <strong>Step 3: Implement in-memory binding in <code>service.py</code>, build/runtime split in <code>app.py</code>, pool passing in <code>server.py</code>, and exports in <code>__init__.py</code></strong></p>
+</li>
+<li>
+<p>In <code>fast_grpc/service.py</code>:</p>
+</li>
+<li>Extend <code>BoundService</code> with optional <code>descriptor_pool: descriptor_pool.DescriptorPool | None = None</code> and <code>service_descriptor: ServiceDescriptor | None = None</code>, and allow <code>servicer_class: type | None</code>.</li>
+<li>Implement <code>bind_service_with_descriptor(...) -&gt; BoundService</code>: wires middleware chains + <code>ServiceContext(..., timeout=effective_timeout)</code> into <code>grpc.unary_unary_rpc_method_handler</code> / <code>unary_stream_rpc_method_handler</code> / <code>stream_unary_rpc_method_handler</code> / <code>stream_stream_rpc_method_handler</code> with <code>GetMessageClass</code> deserializers/serializers, mounts via <code>server.add_generic_rpc_handlers((generic_handler,))</code>, and returns <code>BoundService</code>.</li>
+<li>Update <code>Service.bind_to_server</code> to compile a single-service <code>FileSchema</code> into a fresh <code>DescriptorPool</code> and delegate to <code>bind_service_with_descriptor</code> (zero disk/protoc!). Keep <code>Pb2Service.bind_to_server</code> supporting an optional <code>descriptor_pool</code> parameter so it seeds <code>pb2.DESCRIPTOR</code> into the shared pool and attaches <code>descriptor_pool</code> + <code>service_descriptor</code> onto its returned <code>BoundService</code>.</li>
+<li>In <code>fast_grpc/app.py</code>:</li>
+<li>Remove <code>auto_gen_proto</code>, <code>compile_proto</code>, <code>generate_mypy</code> params from <code>__init__</code> and remove <code>setup()</code>; add <code>strict_field_numbers: bool = False</code>.</li>
+<li>Implement <code>build_schemas()</code>, <code>export_proto()</code>, and <code>compile_proto()</code> per Spec Section 5.7 (including <code>python_out</code> defaulting to <code>output_dir</code>, <code>grpc_python_out</code> defaulting to <code>python_out</code>, <code>-I&lt;output_dir&gt;</code> passed first, absolute <code>service.proto</code> guard, and returning generated stub paths from <code>compile_proto()</code>).</li>
+<li>Update <code>add_to_server(server)</code> to build ONE isolated <code>DescriptorPool</code>, group non-empty <code>Service</code>s by <code>Path(service.proto)</code>, compile &amp; register each <code>FileSchema</code> into <code>pool</code>, mount each <code>Service</code> via <code>bind_service_with_descriptor</code>, and bind each <code>Pb2Service</code> seeding its <code>pb2.DESCRIPTOR</code> into the same <code>pool</code>.</li>
+<li>Update <code>enable_server_reflection(server, bound_services=None, extra_service_names=(), pool=None)</code>: resolve <code>pool</code> (explicit → first non-None <code>bs.descriptor_pool</code> → <code>Default()</code>), seed <code>reflection_pb2.DESCRIPTOR</code> (and <code>health_pb2.DESCRIPTOR</code> if <code>HealthManager.SERVICE_NAME</code> in <code>extra_service_names</code>) into non-Default <code>pool</code>, and call <code>reflection.enable_server_reflection(deduped, server, pool=pool)</code>.</li>
+<li>In <code>fast_grpc/server.py</code>:</li>
+<li>In <code>ServerRunner.start()</code>: extract <code>pool</code> from <code>self.bound_services</code> (if any) and pass <code>pool=pool</code> to <code>self.app.enable_server_reflection(...)</code>.</li>
+<li>
+<p>In <code>fast_grpc/__init__.py</code>: export <code>ProtoField</code>, <code>Sint32</code>, <code>Sint64</code>, <code>Float</code>, <code>Timestamp</code>.</p>
+</li>
+<li>
+<p>[ ] <strong>Step 4: Run tests and mypy to verify pass</strong></p>
+</li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_service.py tests/test_app.py tests/test_server.py tests/test_production_features.py -v &amp;&amp; poetry run mypy fast_grpc</code>
+Expected: PASS</p>
+<ul>
+<li>[ ] <strong>Step 5: Commit</strong></li>
+</ul>
+<pre><code class="language-bash">git add fast_grpc/service.py fast_grpc/app.py fast_grpc/server.py fast_grpc/__init__.py tests/test_service.py tests/test_app.py tests/test_server.py tests/test_production_features.py
+git commit -m &quot;feat(runtime): switch FastGRPC/Service to pure in-memory DescriptorPool mounting and add export/compile APIs&quot;
+</code></pre>
+<hr />
+<h3 id="task-7-build-time-cli-fast_grpcclipy">Task 7: Build-Time CLI (<code>fast_grpc/cli.py</code>)</h3>
+<p><strong>Files:</strong>
+- Create: <code>fast_grpc/cli.py</code>
+- Create: <code>tests/test_cli.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>FastGRPC.export_proto()</code>, <code>FastGRPC.compile_proto()</code> (Task 6)
+- Produces:
+  <code>python
+  def load_app_target(target: str) -&gt; FastGRPC: ...
+  def main(argv: Sequence[str] | None = None) -&gt; int: ...</code></p>
+<ul>
+<li>[ ] <strong>Step 1: Write failing tests in <code>tests/test_cli.py</code></strong></li>
+</ul>
+<pre><code class="language-python">def test_cli_proto_export_and_compile_end_to_end(tmp_path, monkeypatch, capsys):
+    mod_file = tmp_path / &quot;sample_cli_app.py&quot;
+    mod_file.write_text(
+        &quot;from typing import Annotated\n&quot;
+        &quot;from pydantic import BaseModel\n&quot;
+        &quot;from fast_grpc import FastGRPC, ProtoField\n&quot;
+        &quot;class Req(BaseModel):\n&quot;
+        &quot;    name: Annotated[str, ProtoField(1)]\n&quot;
+        &quot;class Resp(BaseModel):\n&quot;
+        &quot;    msg: Annotated[str, ProtoField(1)]\n&quot;
+        &quot;app = FastGRPC(name='CliSvc', proto='cli_svc.proto')\n&quot;
+        &quot;@app.unary_unary()\n&quot;
+        &quot;async def greet(req: Req) -&gt; Resp:\n&quot;
+        &quot;    return Resp(msg=req.name)\n&quot;
+    )
+    monkeypatch.chdir(tmp_path)
+    out_dir = tmp_path / &quot;gen&quot;
+
+    rc = main([&quot;proto&quot;, &quot;export&quot;, &quot;sample_cli_app:app&quot;, &quot;-o&quot;, str(out_dir), &quot;--strict-numbers&quot;])
+    assert rc == 0
+    assert (out_dir / &quot;cli_svc.proto&quot;).exists()
+    assert &quot;cli_svc.proto&quot; in capsys.readouterr().out
+
+    rc = main([&quot;proto&quot;, &quot;compile&quot;, &quot;sample_cli_app:app&quot;, &quot;-o&quot;, str(out_dir), &quot;--strict-numbers&quot;])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert (out_dir / &quot;cli_svc_pb2.py&quot;).exists()
+    assert (out_dir / &quot;cli_svc_pb2_grpc.py&quot;).exists()
+    assert &quot;cli_svc_pb2.py&quot; in out
+
+
+def test_cli_error_exit_codes(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main([&quot;proto&quot;, &quot;export&quot;, &quot;not_a_valid_target&quot;]) == 1
+    assert &quot;module:attr&quot; in capsys.readouterr().err
+
+    mod_file = tmp_path / &quot;unnumbered_cli_app.py&quot;
+    mod_file.write_text(
+        &quot;from pydantic import BaseModel\n&quot;
+        &quot;from fast_grpc import FastGRPC\n&quot;
+        &quot;class R(BaseModel):\n&quot;
+        &quot;    x: str\n&quot;
+        &quot;app = FastGRPC(name='S', proto='s.proto')\n&quot;
+        &quot;@app.unary_unary()\n&quot;
+        &quot;async def f(r: R) -&gt; R:\n&quot;
+        &quot;    return r\n&quot;
+    )
+    assert main([&quot;proto&quot;, &quot;export&quot;, &quot;unnumbered_cli_app:app&quot;, &quot;-o&quot;, str(tmp_path), &quot;--strict-numbers&quot;]) == 1
+    assert &quot;strict_field_numbers&quot; in capsys.readouterr().err
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: Run tests to verify failure</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_cli.py -v</code>
+Expected: FAIL (<code>ModuleNotFoundError: No module named 'fast_grpc.cli'</code>)</p>
+<ul>
+<li>[ ] <strong>Step 3: Implement <code>fast_grpc/cli.py</code></strong></li>
+</ul>
+<p>Implement <code>load_app_target(target)</code> (validates <code>"module:attr"</code> format, inserts <code>os.getcwd()</code> into <code>sys.path</code> if missing, imports module, traverses dotted attr path, verifies <code>isinstance(obj, FastGRPC)</code>) and <code>main(argv)</code> using stdlib <code>argparse</code> with subparsers <code>proto</code> → <code>export</code> / <code>compile</code> supporting <code>-o/--out</code>, <code>--python-out</code>, <code>--grpc-python-out</code>, <code>--mypy</code>, <code>-I/--proto-path</code> (repeatable), and <code>--strict-numbers</code>. Print written paths one per line to stdout; catch <code>(ValueError, ImportError, RuntimeError, FileNotFoundError)</code> printing error to stderr and returning <code>1</code>.</p>
+<ul>
+<li>[ ] <strong>Step 4: Run tests and mypy to verify pass</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_cli.py -v &amp;&amp; poetry run mypy fast_grpc/cli.py</code>
+Expected: PASS</p>
+<ul>
+<li>[ ] <strong>Step 5: Commit</strong></li>
+</ul>
+<pre><code class="language-bash">git add fast_grpc/cli.py tests/test_cli.py
+git commit -m &quot;feat(cli): add fast-grpc proto export and compile CLI commands&quot;
+</code></pre>
+<hr />
+<h3 id="task-8-wire-compatibility-read-only-runtime-e2e-tests-teststest_e2epy-and-full-verification">Task 8: Wire-Compatibility &amp; Read-Only Runtime E2E Tests (<code>tests/test_e2e.py</code>) and Full Verification</h3>
+<p><strong>Files:</strong>
+- Modify: <code>tests/test_e2e.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: Complete Stage 2 public API (<code>FastGRPC</code>, <code>Service</code>, <code>Pb2Service</code>, <code>ServerConfig</code>, <code>ServerRunner</code>, <code>ProtoField</code>, <code>Timestamp</code>, <code>Uint64</code>, <code>ServiceContext</code>) + real <code>grpc.aio</code>, <code>grpc_health.v1</code>, <code>grpc_reflection.v1alpha</code>
+- Produces: End-to-end wire-compatibility proof between pure in-memory FastGRPC server and official <code>protoc</code>-generated client stubs, read-only CWD proof, and multi-app isolation + mixed reflection proof.</p>
+<ul>
+<li>
+<p>[ ] <strong>Step 1: Update existing Stage 1 E2E tests in <code>tests/test_e2e.py</code> for pure in-memory runtime and add the 3 new Stage 2 E2E tests</strong></p>
+</li>
+<li>
+<p>Update existing Stage 1 tests in <code>tests/test_e2e.py</code>: instead of relying on <code>ServerRunner</code> writing <code>*_pb2.py</code> to disk, call <code>app.compile_proto(client_dir)</code> in a separate temp subdir (or use <code>GetMessageClass</code> from <code>runner.bound_services</code>) ONLY for constructing client stubs, while the server runs purely in memory!</p>
+</li>
+<li>Add the 3 new Stage 2 E2E tests:</li>
+<li><code>test_e2e_zero_disk_readonly_working_directory(tmp_path, monkeypatch)</code>: create <code>ro_dir = tmp_path / "readonly"</code>, <code>ro_dir.chmod(0o555)</code>, <code>monkeypatch.chdir(ro_dir)</code> (restoring <code>0o755</code> in <code>finally</code>), patch <code>fast_grpc.utils.subprocess.run</code> to fail if called (proving zero <code>protoc</code> invocation even when tests run as <code>root</code>), start <code>ServerRunner(app, ServerConfig(host="127.0.0.1", port=0))</code>, call the server using <code>GetMessageClass</code> from <code>runner.bound_services[0].service_descriptor</code> over real <code>grpc.aio.insecure_channel</code> → succeeds AND <code>list(ro_dir.iterdir()) == []</code>!</li>
+<li><code>test_e2e_protoc_client_wire_compatibility_with_in_memory_server(tmp_path)</code>: define models using explicit <code>ProtoField</code>, <code>__proto_reserved__</code>, <code>datetime</code> (ISO string), <code>Timestamp</code>, <code>UUID</code>, raw <code>bytes</code> (<code>b"abcd"</code> &amp; <code>b"\x00\xff"</code>), <code>IntEnum</code>, <code>Optional</code> scalar (<code>None</code> vs <code>""</code>/<code>0</code>), <code>Optional</code> nested message (<code>None</code> vs empty <code>Child()</code>), <code>Union</code> (<code>oneof</code>), <code>list</code>, <code>dict</code>, and recursive tree; start server <strong>purely in memory</strong>; independently run <code>app.compile_proto(tmp_path / "client_stubs")</code> and load the official <code>protoc</code>-generated <code>pb2</code> + <code>pb2_grpc</code> stub; execute real RPCs verifying exact round-trip fidelity!</li>
+<li>
+<p><code>test_e2e_multi_app_same_proto_isolation_and_mixed_reflection(tmp_path)</code> (pins Review Focus #5):</p>
+<ul>
+<li>Part A: Two <code>FastGRPC</code> apps BOTH using <code>proto="same.proto"</code> with distinct services &amp; messages run concurrently on two ephemeral ports without <code>DescriptorPool</code> collision.</li>
+<li>Part B: One <code>FastGRPC</code> app combining an in-memory <code>Service</code> (using <code>Timestamp</code> WKT!), a precompiled <code>Pb2Service</code> (compiled once into <code>tmp_path</code>), AND <code>health_check=True</code> + <code>reflection_enable=True</code> → real <code>ServerReflectionStub</code> <code>list_services</code> lists all 3, AND <code>file_containing_symbol</code> succeeds for the in-memory service, the <code>Pb2Service</code>, AND <code>grpc.health.v1.Health</code>!</li>
+</ul>
+</li>
+<li>
+<p>[ ] <strong>Step 2: Run E2E tests</strong></p>
+</li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_e2e.py -v</code>
+Expected: All E2E tests PASS</p>
+<ul>
+<li>[ ] <strong>Step 3: Run full lint, format, type check, and complete test suite</strong></li>
+</ul>
+<p>Run:</p>
+<pre><code class="language-bash">poetry run ruff check fast_grpc examples
+poetry run ruff format --check fast_grpc examples
+poetry run mypy fast_grpc
+poetry run pytest tests -v
+git status --short
+</code></pre>
+<p>Expected: All checks PASS with 0 errors and clean working tree (no stray <code>.proto</code> / <code>*_pb2.py</code> files).</p>
+<ul>
+<li>[ ] <strong>Step 4: Commit</strong></li>
+</ul>
+<pre><code class="language-bash">git add tests/test_e2e.py
+git commit -m &quot;test(e2e): add read-only runtime, protoc wire-compatibility, and mixed-pool reflection E2E tests&quot;
+</code></pre>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": [], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

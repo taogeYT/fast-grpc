@@ -1,0 +1,2278 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Fast to Code gRPC in Python">
+      
+      
+      
+        <link rel="canonical" href="https://taogeYT.github.io/fast-grpc/superpowers/plans/2026-11-29-stage1-runtime-reliability/">
+      
+      
+        <link rel="prev" href="../2026-05-11-production-readiness/">
+      
+      
+        <link rel="next" href="../2026-11-29-stage2-schema-and-runtime-decoupling/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Stage 1: Runtime Reliability & Core Foundation Hardening Implementation Plan - FastGRPC</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#stage-1-runtime-reliability-core-foundation-hardening-implementation-plan" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="FastGRPC" class="md-header__button md-logo" aria-label="FastGRPC" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            FastGRPC
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Stage 1: Runtime Reliability &amp; Core Foundation Hardening Implementation Plan
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/taogeYT/fast-grpc" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    taogeYT/fast-grpc
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="FastGRPC" class="md-nav__button md-logo" aria-label="FastGRPC" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    FastGRPC
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/taogeYT/fast-grpc" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    taogeYT/fast-grpc
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Superpowers
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Superpowers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_1" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2_1" id="__nav_2_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plans
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_1_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Plans
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-05-11-production-readiness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Production Readiness Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 1: Runtime Reliability &amp; Core Foundation Hardening Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 1: Runtime Reliability &amp; Core Foundation Hardening Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#global-constraints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Global Constraints
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#review-focus" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review Focus
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#file-structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        File Structure
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="File Structure">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#task-1-baseline-dependencies-global-state-utils-hygiene-and-ci" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 1: Baseline Dependencies, Global State &amp; Utils Hygiene, and CI
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-2-servicecontext-modernization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 2: ServiceContext Modernization
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-3-async-healthmanager-fast_grpchealthpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 3: Async HealthManager (fast_grpc/health.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-4-stateless-service-boundservice-registration-validation-real-deadline-enforcement-fast_grpcservicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 4: Stateless Service, BoundService, Registration Validation &amp; Real Deadline Enforcement (fast_grpc/service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-5-serverconfig-serverrunner-fast_grpcserverpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 5: ServerConfig &amp; ServerRunner (fast_grpc/server.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-6-refactor-fastgrpc-package-exports-fast_grpcapppy-fast_grpc__init__py" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 6: Refactor FastGRPC &amp; Package Exports (fast_grpc/app.py, fast_grpc/__init__.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-7-real-end-to-end-integration-test-suite-teststest_e2epy-full-verification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 7: Real End-to-End Integration Test Suite (tests/test_e2e.py) &amp; Full Verification
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-29-stage2-schema-and-runtime-decoupling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 2: Build/Runtime Decoupling &amp; Schema Evolution Engine Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-30-stage3-middleware-errors-observability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 3: Unified Middleware, Customizable Exception Mapping, &amp; Standard Observability Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-30-stage4-client-generator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 4: Production-Grade Python gRPC Client &amp; Self-Contained Code Generator Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specs
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Specs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../specs/2026-05-11-production-readiness-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Production Readiness Design
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../specs/2026-11-29-stage1-runtime-reliability-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 1 Design: Runtime Reliability &amp; Core Foundation Hardening
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../specs/2026-11-29-stage2-schema-and-runtime-decoupling-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 2 Design: Build/Runtime Decoupling &amp; Protobuf/Pydantic Schema Evolution Engine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../specs/2026-11-29-stage3-middleware-errors-observability-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 3 Design: Unified Middleware, Customizable Exception Mapping, &amp; Standard Observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../specs/2026-11-30-stage4-client-generator-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 4 Design: Production-Grade Python gRPC Client &amp; Self-Contained Code Generator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#global-constraints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Global Constraints
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#review-focus" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Review Focus
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#file-structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        File Structure
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="File Structure">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#task-1-baseline-dependencies-global-state-utils-hygiene-and-ci" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 1: Baseline Dependencies, Global State &amp; Utils Hygiene, and CI
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-2-servicecontext-modernization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 2: ServiceContext Modernization
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-3-async-healthmanager-fast_grpchealthpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 3: Async HealthManager (fast_grpc/health.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-4-stateless-service-boundservice-registration-validation-real-deadline-enforcement-fast_grpcservicepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 4: Stateless Service, BoundService, Registration Validation &amp; Real Deadline Enforcement (fast_grpc/service.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-5-serverconfig-serverrunner-fast_grpcserverpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 5: ServerConfig &amp; ServerRunner (fast_grpc/server.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-6-refactor-fastgrpc-package-exports-fast_grpcapppy-fast_grpc__init__py" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 6: Refactor FastGRPC &amp; Package Exports (fast_grpc/app.py, fast_grpc/__init__.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#task-7-real-end-to-end-integration-test-suite-teststest_e2epy-full-verification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Task 7: Real End-to-End Integration Test Suite (tests/test_e2e.py) &amp; Full Verification
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="stage-1-runtime-reliability-core-foundation-hardening-implementation-plan">Stage 1: Runtime Reliability &amp; Core Foundation Hardening Implementation Plan</h1>
+<blockquote>
+<p><strong>For agentic workers:</strong> REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (<code>- [ ]</code>) syntax for tracking.</p>
+</blockquote>
+<p><strong>Goal:</strong> Harden FastGRPC's runtime reliability toward <code>1.0</code> by separating declarative app definition, server transport/lifecycle (<code>ServerConfig</code>/<code>ServerRunner</code>/<code>HealthManager</code>), and stateless service execution (<code>BoundService</code> + real cancellable deadlines), removing private third-party APIs, and adding real <code>grpc.aio.server()</code> E2E tests.</p>
+<p><strong>Architecture:</strong> Three-layer runtime split: <code>FastGRPC</code> (<code>app.py</code>) owns declarative service assembly and <code>lifespan</code> without mutable runtime state; <code>ServerRunner</code>/<code>ServerConfig</code> (<code>server.py</code>) and <code>HealthManager</code> (<code>health.py</code>) own <code>grpc.aio.Server</code> setup, TLS/mTLS, port-bind checks, <code>grpc_health.v1.health.aio</code>, <code>grpc_reflection.v1alpha</code>, and K8s-safe graceful drain; <code>BaseService</code>/<code>BaseMethod</code>/<code>ServiceContext</code> (<code>service.py</code>, <code>context.py</code>) own stateless <code>BoundService</code> mounting, <code>asyncio.wait_for</code> deadline cancellation, and public-API protobuf/monotonic/metadata handling.</p>
+<p><strong>Tech Stack:</strong> Python <code>&gt;=3.10</code>, <code>grpcio &gt;=1.60.0</code>, <code>grpcio-health-checking &gt;=1.60.0</code>, <code>grpcio-reflection &gt;=1.60.0</code>, <code>protobuf &gt;=4.21.1</code>, Pydantic v2, <code>pytest</code> / <code>pytest-asyncio</code>, <code>ruff</code>, <code>mypy</code>.</p>
+<p><strong>Spec:</strong> <code>docs/superpowers/specs/2026-11-29-stage1-runtime-reliability-design.md</code></p>
+<h2 id="global-constraints">Global Constraints</h2>
+<ul>
+<li>Minimum Python version: <code>&gt;=3.10</code> (<code>ruff</code> <code>target-version = 'py310'</code>, <code>mypy</code> <code>python_version = "3.10"</code>).</li>
+<li>Minimum gRPC versions: <code>grpcio &gt;=1.60.0</code>, <code>grpcio-tools &gt;=1.60.0</code>, <code>grpcio-reflection &gt;=1.60.0</code>, <code>grpcio-health-checking &gt;=1.60.0</code> (<code>grpcio-health-checking</code> promoted to a core dependency; remove <code>[tool.poetry.extras]</code> <code>health</code>).</li>
+<li>Retain upstream <code>grpc_reflection.v1alpha</code> (upstream Python <code>grpcio-reflection</code> does not ship <code>grpc_reflection.v1</code>); automatically include <code>HealthManager.SERVICE_NAME</code> when health checking is enabled.</li>
+<li>Zero private third-party API usage: no <code>_concrete_class</code>, no <code>pydantic._internal._typing_extra</code>, no <code>grpc.aio._typing</code>.</li>
+<li>Zero global or caller-owned state mutation: <code>ProtoBuilder</code> copies <code>PYTHON_TO_PROTOBUF_TYPES</code>; <code>add_service()</code> never mutates caller's <code>service.proto</code>; <code>add_to_server()</code> / <code>bind_to_server()</code> never mutates <code>method.timeout</code> or stores a singleton <code>grpc_servicer</code> on <code>Service</code>.</li>
+<li>All timeouts must be strictly positive (<code>&gt; 0</code>) at registration/construction (<code>ValueError</code> otherwise); <code>graceful_timeout</code> and <code>graceful_drain_delay</code> must be <code>&gt;= 0</code>.</li>
+<li>Non-async endpoints rejected immediately at registration time (<code>TypeError</code>).</li>
+<li>Stay strictly within Stage 1 scope: do NOT alter <code>ClientBuilder</code>, <code>ServerErrorMiddleware</code> exception mapping, <code>logzero</code>, or Stage 2 proto schema generation features.</li>
+</ul>
+<h2 id="review-focus">Review Focus</h2>
+<ol>
+<li><strong>Startup failure after <code>lifespan</code> enters (e.g., port bind returning <code>0</code>)</strong> — <code>lifespan</code> teardown must still execute so resources opened during startup never leak. (Pinned in Task 5)</li>
+<li><strong>Empty-metadata cache thrashing &amp; caller mutation of <code>get_metadata(key)</code></strong> — empty <code>invocation_metadata()</code> must be cached after one call, and mutating the list returned by <code>get_metadata(key)</code> must not mutate cached metadata. (Pinned in Task 2)</li>
+<li><strong><code>get_typed_signature()</code> with <code>from __future__ import annotations</code>, <code>Annotated[..., ProtoTag]</code>, and unresolvable forward refs</strong> — stdlib replacement for <code>pydantic._internal</code> must preserve <code>Annotated</code> metadata and degrade gracefully on unresolvable forward refs without breaking other parameters. (Pinned in Task 1)</li>
+<li><strong>Hung streaming generator cancelled on timeout through <code>ServerErrorMiddleware</code></strong> — <code>asyncio.wait_for</code> must cancel blocked <code>__anext__()</code>, run the generator's <code>finally:</code> via <code>aclose()</code>, and propagate <code>DEADLINE_EXCEEDED</code> untouched through <code>ServerErrorMiddleware</code> (not <code>INTERNAL</code>). (Pinned in Task 4 &amp; Task 7)</li>
+<li><strong><code>ServerRunner.stop()</code> idempotency, error resilience, and <code>serve()</code> task cancellation</strong> — calling <code>stop()</code> twice must not double-exit <code>lifespan</code>; <code>lifespan</code> must still exit if <code>server.stop()</code> raises; cancelling <code>serve()</code> must remove registered loop signal handlers. (Pinned in Task 5)</li>
+</ol>
+<hr />
+<h2 id="file-structure">File Structure</h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Action</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pyproject.toml</code></td>
+<td>Modify</td>
+<td>Raise Python <code>&gt;=3.10</code>, <code>grpcio* &gt;=1.60.0</code>, promote <code>grpcio-health-checking</code> to core dep, update <code>ruff</code>/<code>mypy</code> targets</td>
+</tr>
+<tr>
+<td><code>.github/workflows/compatibility.yml</code></td>
+<td>Modify</td>
+<td>Test Python <code>3.10–3.12</code> + run <code>ruff check</code>, <code>ruff format --check</code>, <code>mypy fast_grpc</code>, <code>pytest</code></td>
+</tr>
+<tr>
+<td><code>.github/workflows/github-actions-demo.yml</code></td>
+<td>Delete</td>
+<td>Remove unused GitHub Actions starter template</td>
+</tr>
+<tr>
+<td><code>fast_grpc/proto.py</code></td>
+<td>Modify</td>
+<td>Copy <code>PYTHON_TO_PROTOBUF_TYPES</code> in <code>ProtoBuilder.__init__</code>; use stdlib <code>typing.get_args</code>/<code>get_origin</code></td>
+</tr>
+<tr>
+<td><code>fast_grpc/utils.py</code></td>
+<td>Modify</td>
+<td>Replace <code>pydantic._internal._typing_extra</code> with stdlib typing resolution; fix <code>get_param_annotation_model</code> <code>None</code> guard &amp; <code>import_proto_file</code> module name; remove broken <code>await_sync_function</code></td>
+</tr>
+<tr>
+<td><code>fast_grpc/context.py</code></td>
+<td>Modify</td>
+<td>Use <code>GetMessageClass</code>, <code>time.monotonic()</code>, <code>elapsed_seconds</code>, <code>timeout</code>, fixed <code>metadata</code> cache, <code>metadata_all</code>, <code>get_metadata</code>, additional <code>ServicerContext</code> delegations</td>
+</tr>
+<tr>
+<td><code>fast_grpc/health.py</code></td>
+<td>Create</td>
+<td><code>HealthManager</code> wrapping <code>grpc_health.v1.health.aio.HealthServicer</code> (<code>""</code> + per-service status, <code>mark_all_not_serving</code>, <code>mark_all_serving</code>, <code>enter_graceful_shutdown</code>)</td>
+</tr>
+<tr>
+<td><code>fast_grpc/service.py</code></td>
+<td>Modify</td>
+<td><code>BoundService</code>, stateless <code>BaseService</code>/<code>Service</code>/<code>Pb2Service</code>, <code>timeout</code> on decorators &amp; <code>copy()</code>, registration-time validation, real <code>asyncio.wait_for</code> + <code>min(server_timeout, client_deadline)</code> + <code>aclose()</code></td>
+</tr>
+<tr>
+<td><code>fast_grpc/server.py</code></td>
+<td>Create</td>
+<td><code>ServerConfig</code> dataclass with validation + <code>ServerRunner</code> (TLS/mTLS, port-bind verification, <code>lifespan</code>, health, reflection, signal handling, drain)</td>
+</tr>
+<tr>
+<td><code>fast_grpc/app.py</code></td>
+<td>Modify</td>
+<td>Declarative <code>FastGRPC</code> (<code>lifespan</code>, <code>state</code>, delegated decorators, non-mutating <code>add_service</code>, stateless <code>add_to_server() -&gt; list[BoundService]</code>, <code>run</code>/<code>run_async</code> via <code>asyncio.run</code> + <code>ServerRunner</code>)</td>
+</tr>
+<tr>
+<td><code>fast_grpc/__init__.py</code></td>
+<td>Modify</td>
+<td>Export <code>ServerConfig</code>, <code>ServerRunner</code>, <code>HealthManager</code>, <code>BoundService</code></td>
+</tr>
+<tr>
+<td><code>tests/test_health.py</code></td>
+<td>Create</td>
+<td>Unit &amp; async tests for <code>HealthManager</code></td>
+</tr>
+<tr>
+<td><code>tests/test_server.py</code></td>
+<td>Create</td>
+<td>Unit &amp; lifecycle tests for <code>ServerConfig</code> and <code>ServerRunner</code></td>
+</tr>
+<tr>
+<td><code>tests/test_e2e.py</code></td>
+<td>Create</td>
+<td>Real <code>grpc.aio.server()</code> + real client E2E tests for all Stage 1 capabilities</td>
+</tr>
+<tr>
+<td><code>tests/test_proto.py</code>, <code>tests/test_utils.py</code>, <code>tests/test_context.py</code>, <code>tests/test_middleware.py</code>, <code>tests/test_service.py</code>, <code>tests/test_app.py</code>, <code>tests/test_production_features.py</code></td>
+<td>Modify</td>
+<td>Update unit tests to match non-private APIs, remove mock workarounds, add Stage 1 regression coverage</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="task-1-baseline-dependencies-global-state-utils-hygiene-and-ci">Task 1: Baseline Dependencies, Global State &amp; Utils Hygiene, and CI</h3>
+<p><strong>Files:</strong>
+- Modify: <code>pyproject.toml:10-60</code>
+- Modify: <code>fast_grpc/proto.py:1-15,194-206</code>
+- Modify: <code>fast_grpc/utils.py:1-32,96-141,167-203</code>
+- Modify: <code>.github/workflows/compatibility.yml</code>
+- Delete: <code>.github/workflows/github-actions-demo.yml</code>
+- Test: <code>tests/test_proto.py</code>, <code>tests/test_utils.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: stdlib <code>typing.get_args</code>, <code>typing.get_origin</code>, <code>typing.get_type_hints</code>
+- Produces:
+  - <code>ProtoBuilder.__init__(self, package: str, type_mapping: dict[type, ProtoTag] | None = None)</code> — never mutates <code>PYTHON_TO_PROTOBUF_TYPES</code>
+  - <code>get_typed_annotation(annotation: Any, _globals: Dict[str, Any]) -&gt; Any</code> — resolves string annotations without <code>pydantic._internal</code>
+  - <code>get_typed_signature(call: Callable[..., Any]) -&gt; inspect.Signature</code> — preserves <code>Annotated</code> extras and tolerates unresolvable forward refs
+  - <code>get_param_annotation_model(annotation: Any, is_streaming: bool = False) -&gt; Any</code> — returns <code>None</code> when <code>is_streaming=True</code> and <code>get_origin(annotation)</code> is <code>None</code>
+  - <code>import_proto_file(proto_path: Path)</code> — loads module names <code>f"{base_name}_pb2"</code> and <code>f"{base_name}_pb2_grpc"</code> (no <code>.py</code> suffix)</p>
+<ul>
+<li>[ ] <strong>Step 1: Write failing tests for global-dict isolation, stdlib typing resolution, <code>origin_type is None</code>, removed <code>await_sync_function</code>, and <code>import_proto_file</code> module names</strong></li>
+</ul>
+<p>In <code>tests/test_proto.py</code>, replace <code>test_custom_type_mapping</code> (removing the manual restore workaround):</p>
+<pre><code class="language-python">def test_custom_type_mapping_does_not_mutate_global(self):
+    from fast_grpc.types import PYTHON_TO_PROTOBUF_TYPES
+
+    builder = ProtoBuilder(&quot;test&quot;, type_mapping={str: ProtoTag(&quot;custom_string&quot;)})
+    assert builder._get_type_name(str) == &quot;custom_string&quot;
+    assert PYTHON_TO_PROTOBUF_TYPES[str].name == &quot;string&quot;
+    fresh = ProtoBuilder(&quot;other&quot;)
+    assert fresh._get_type_name(str) == &quot;string&quot;
+</code></pre>
+<p>In <code>tests/test_utils.py</code>, remove the <code>await_sync_function</code> import and add:</p>
+<pre><code class="language-python">def test_await_sync_function_removed():
+    import fast_grpc.utils as utils_mod
+
+    assert not hasattr(utils_mod, &quot;await_sync_function&quot;)
+
+
+def test_get_param_annotation_model_non_generic_streaming_returns_none():
+    assert get_param_annotation_model(str, is_streaming=True) is None
+
+
+def test_get_typed_signature_stringified_annotated_and_unresolvable_ref():
+    from typing import Annotated
+    from fast_grpc.types import ProtoTag
+
+    ns = {&quot;Annotated&quot;: Annotated, &quot;ProtoTag&quot;: ProtoTag}
+    exec(
+        &quot;def fn(a: 'Annotated[int, ProtoTag(\&quot;uint32\&quot;)]', b: 'NonExistentType') -&gt; 'str': ...&quot;,
+        ns,
+    )
+    sig = get_typed_signature(ns[&quot;fn&quot;])
+    params = list(sig.parameters.values())
+    assert params[0].annotation == Annotated[int, ProtoTag(&quot;uint32&quot;)]
+    assert params[1].annotation == &quot;NonExistentType&quot;
+    assert sig.return_annotation is str
+
+
+def test_import_proto_file_module_names_without_py_suffix(tmp_path):
+    from fast_grpc.utils import import_proto_file
+
+    proto = tmp_path / &quot;sample.proto&quot;
+    (tmp_path / &quot;sample_pb2.py&quot;).write_text(&quot;X = 1\n&quot;)
+    (tmp_path / &quot;sample_pb2_grpc.py&quot;).write_text(&quot;Y = 2\n&quot;)
+    pb2, pb2_grpc = import_proto_file(proto)
+    assert pb2.__name__ == &quot;sample_pb2&quot;
+    assert pb2_grpc.__name__ == &quot;sample_pb2_grpc&quot;
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: Run tests to verify failure</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_proto.py::TestProtoBuilderGetTypeName::test_custom_type_mapping_does_not_mutate_global tests/test_utils.py -v</code>
+Expected: FAIL (global <code>PYTHON_TO_PROTOBUF_TYPES</code> mutated, <code>await_sync_function</code> still exists, <code>TypeError</code> in <code>get_param_annotation_model</code>, <code>sample_pb2.py</code> module name)</p>
+<ul>
+<li>
+<p>[ ] <strong>Step 3: Update <code>pyproject.toml</code>, <code>fast_grpc/proto.py</code>, <code>fast_grpc/utils.py</code>, and CI workflows</strong></p>
+</li>
+<li>
+<p>In <code>pyproject.toml</code>:</p>
+</li>
+<li>Set <code>python = "&gt;=3.10"</code>, <code>grpcio = "&gt;=1.60.0"</code>, <code>grpcio-tools = "&gt;=1.60.0"</code>, <code>grpcio-reflection = "&gt;=1.60.0"</code>, <code>grpcio-health-checking = "&gt;=1.60.0"</code> (remove <code>optional = true</code> and remove <code>[tool.poetry.extras]</code>).</li>
+<li>Update <code>[tool.ruff]</code> <code>target-version = 'py310'</code> and <code>[tool.mypy]</code> <code>python_version = "3.10"</code>.</li>
+<li>In <code>fast_grpc/proto.py</code>:</li>
+<li>Change <code>from typing_extensions import get_args, get_origin</code> to <code>from typing import Annotated, Any, Sequence, Type, get_args, get_origin</code>.</li>
+<li>Change <code>self._type_mapping = PYTHON_TO_PROTOBUF_TYPES</code> to <code>self._type_mapping = dict(PYTHON_TO_PROTOBUF_TYPES)</code>.</li>
+<li>In <code>fast_grpc/utils.py</code>:</li>
+<li>Remove <code>from pydantic._internal._typing_extra import eval_type_lenient</code> and remove <code>await_sync_function</code> (and unused <code>asyncio</code>, <code>contextvars</code>, <code>functools</code>, <code>ForwardRef</code> imports).</li>
+<li>Implement <code>get_typed_annotation(annotation: Any, _globals: Dict[str, Any]) -&gt; Any</code> using <code>eval(annotation, _globals, _globals)</code> inside <code>try / except Exception:</code> returning original <code>annotation</code> on failure (preserving unresolvable forward refs without crashing).</li>
+<li>Implement <code>get_typed_signature(call: Callable[..., Any]) -&gt; inspect.Signature</code>: try <code>typing.get_type_hints(call, include_extras=True)</code> first; if it raises <code>(NameError, TypeError, AttributeError)</code>, fall back to resolving each parameter and return annotation individually via <code>get_typed_annotation(ann, _globals)</code> so one unresolvable forward ref never drops valid resolved annotations on sibling parameters.</li>
+<li>In <code>get_param_annotation_model(annotation, is_streaming=False)</code>: guard <code>if origin_type is None or not isinstance(origin_type, type) or not issubclass(origin_type, AsyncIterable): return None</code>.</li>
+<li>In <code>import_proto_file(proto_path: Path)</code>: pass <code>f"{base_name}_pb2"</code> and <code>f"{base_name}_pb2_grpc"</code> to <code>load_model_from_file_location</code>.</li>
+<li>Update <code>.github/workflows/compatibility.yml</code>:</li>
+<li>Matrix <code>python-version: ['3.10', '3.11', '3.12']</code>, <code>actions/checkout@v4</code>, <code>actions/setup-python@v5</code>, <code>poetry install</code>, then run <code>poetry run ruff check fast_grpc examples</code>, <code>poetry run ruff format --check fast_grpc examples</code>, <code>poetry run mypy fast_grpc</code>, and <code>poetry run pytest tests -v</code>.</li>
+<li>
+<p>Delete <code>.github/workflows/github-actions-demo.yml</code>.</p>
+</li>
+<li>
+<p>[ ] <strong>Step 4: Run tests and lint to verify pass</strong></p>
+</li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_proto.py tests/test_utils.py -v &amp;&amp; poetry run ruff check fast_grpc/proto.py fast_grpc/utils.py</code>
+Expected: PASS</p>
+<ul>
+<li>[ ] <strong>Step 5: Commit</strong></li>
+</ul>
+<pre><code class="language-bash">git add pyproject.toml fast_grpc/proto.py fast_grpc/utils.py tests/test_proto.py tests/test_utils.py .github/workflows/compatibility.yml
+git rm .github/workflows/github-actions-demo.yml
+git commit -m &quot;chore: raise py3.10/grpcio1.60 baseline, isolate ProtoBuilder mapping, drop private pydantic import&quot;
+</code></pre>
+<hr />
+<h3 id="task-2-servicecontext-modernization">Task 2: <code>ServiceContext</code> Modernization</h3>
+<p><strong>Files:</strong>
+- Modify: <code>fast_grpc/context.py:1-43</code>
+- Modify: <code>tests/test_context.py</code>
+- Modify: <code>tests/test_middleware.py:30-47</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>google.protobuf.message_factory.GetMessageClass</code>
+- Produces:
+  <code>python
+  class ServiceContext:
+      def __init__(
+          self,
+          grpc_context: grpc.aio.ServicerContext,
+          method: Any,
+          method_descriptor: Any,
+          *,
+          timeout: float | None = None,
+      ) -&gt; None: ...
+      input_type: type[Message]
+      output_type: type[Message]
+      timeout: float | None
+      @property
+      def elapsed_seconds(self) -&gt; float: ...
+      @property
+      def elapsed_time(self) -&gt; int: ...
+      @property
+      def metadata_all(self) -&gt; dict[str, list[str | bytes]]: ...
+      @property
+      def metadata(self) -&gt; dict[str, str | bytes]: ...
+      def get_metadata(self, key: str) -&gt; list[str | bytes]: ...
+      async def send_initial_metadata(self, initial_metadata: Any) -&gt; None: ...
+      def set_trailing_metadata(self, trailing_metadata: Any) -&gt; None: ...
+      def cancelled(self) -&gt; bool: ...
+      def done(self) -&gt; bool: ...
+      def add_done_callback(self, callback: Callable[..., Any]) -&gt; None: ...
+      def set_compression(self, compression: grpc.Compression) -&gt; None: ...</code>
+  (plus existing <code>time_remaining</code>, <code>invocation_metadata</code>, <code>peer</code>, <code>abort</code>, <code>set_code</code>, <code>set_details</code>).</p>
+<ul>
+<li>[ ] <strong>Step 1: Write failing tests in <code>tests/test_context.py</code> and update <code>tests/test_middleware.py</code> fixture</strong></li>
+</ul>
+<p>In <code>tests/test_context.py</code>:
+- Replace mock <code>_concrete_class</code> setup in <code>service_context</code> fixture with real protobuf descriptors (<code>from google.protobuf import wrappers_pb2</code>; <code>method_descriptor.input_type = wrappers_pb2.StringValue.DESCRIPTOR</code>; <code>method_descriptor.output_type = wrappers_pb2.Int32Value.DESCRIPTOR</code>).
+- Update <code>test_elapsed_time_accuracy</code> to patch <code>"fast_grpc.context.time.monotonic"</code> instead of <code>"time.time"</code> and assert both <code>elapsed_seconds == pytest.approx(3.5)</code> and <code>elapsed_time == 3500</code>.
+- Add new tests:</p>
+<pre><code class="language-python">async def test_service_context_resolves_classes_via_message_factory(service_context):
+    from google.protobuf import wrappers_pb2
+
+    assert service_context.input_type is wrappers_pb2.StringValue
+    assert service_context.output_type is wrappers_pb2.Int32Value
+
+
+async def test_service_context_stores_timeout(mock_grpc_context):
+    from google.protobuf import wrappers_pb2
+
+    md = Mock(
+        input_type=wrappers_pb2.StringValue.DESCRIPTOR,
+        output_type=wrappers_pb2.StringValue.DESCRIPTOR,
+    )
+    ctx = ServiceContext(mock_grpc_context, Mock(), md, timeout=2.5)
+    assert ctx.timeout == 2.5
+
+
+async def test_metadata_empty_cached_and_defensive_copy(mock_grpc_context):
+    from google.protobuf import wrappers_pb2
+
+    mock_grpc_context.invocation_metadata.return_value = []
+    md = Mock(
+        input_type=wrappers_pb2.StringValue.DESCRIPTOR,
+        output_type=wrappers_pb2.StringValue.DESCRIPTOR,
+    )
+    ctx = ServiceContext(mock_grpc_context, Mock(), md)
+    assert ctx.metadata == {}
+    assert ctx.metadata == {}
+    assert ctx.metadata_all == {}
+    mock_grpc_context.invocation_metadata.assert_called_once()
+
+    mock_grpc_context.invocation_metadata.return_value = [
+        (&quot;x-tag&quot;, &quot;a&quot;),
+        (&quot;x-tag&quot;, &quot;b&quot;),
+        (&quot;trace-bin&quot;, b&quot;\x01\x02&quot;),
+    ]
+    ctx2 = ServiceContext(mock_grpc_context, Mock(), md)
+    assert ctx2.metadata_all == {&quot;x-tag&quot;: [&quot;a&quot;, &quot;b&quot;], &quot;trace-bin&quot;: [b&quot;\x01\x02&quot;]}
+    assert ctx2.metadata == {&quot;x-tag&quot;: &quot;b&quot;, &quot;trace-bin&quot;: b&quot;\x01\x02&quot;}
+    tags = ctx2.get_metadata(&quot;x-tag&quot;)
+    assert tags == [&quot;a&quot;, &quot;b&quot;]
+    tags.append(&quot;mutated&quot;)
+    assert ctx2.get_metadata(&quot;x-tag&quot;) == [&quot;a&quot;, &quot;b&quot;]
+    assert ctx2.get_metadata(&quot;missing&quot;) == []
+
+
+async def test_additional_servicer_context_delegations(service_context, mock_grpc_context):
+    mock_grpc_context.send_initial_metadata = AsyncMock()
+    mock_grpc_context.cancelled.return_value = False
+    mock_grpc_context.done.return_value = True
+
+    await service_context.send_initial_metadata([(&quot;k&quot;, &quot;v&quot;)])
+    service_context.set_trailing_metadata([(&quot;t&quot;, &quot;v&quot;)])
+    assert service_context.cancelled() is False
+    assert service_context.done() is True
+    cb = Mock()
+    service_context.add_done_callback(cb)
+    service_context.set_compression(grpc.Compression.Gzip)
+
+    mock_grpc_context.send_initial_metadata.assert_awaited_once_with([(&quot;k&quot;, &quot;v&quot;)])
+    mock_grpc_context.set_trailing_metadata.assert_called_once_with([(&quot;t&quot;, &quot;v&quot;)])
+    mock_grpc_context.add_done_callback.assert_called_once_with(cb)
+    mock_grpc_context.set_compression.assert_called_once_with(grpc.Compression.Gzip)
+</code></pre>
+<p>Also update <code>tests/test_middleware.py</code> <code>mock_service_context</code> fixture to use <code>wrappers_pb2.StringValue.DESCRIPTOR</code> for <code>input_type</code>/<code>output_type</code>.</p>
+<ul>
+<li>[ ] <strong>Step 2: Run tests to verify failure</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_context.py tests/test_middleware.py -v</code>
+Expected: FAIL (<code>_concrete_class</code> / missing <code>timeout</code>, <code>elapsed_seconds</code>, <code>metadata_all</code>, <code>get_metadata</code>, delegations)</p>
+<ul>
+<li>[ ] <strong>Step 3: Implement modernized <code>ServiceContext</code> in <code>fast_grpc/context.py</code></strong></li>
+</ul>
+<p>Implement the exact <code>ServiceContext</code> interface from the Interfaces block:
+- Use <code>GetMessageClass(method_descriptor.input_type)</code> and <code>GetMessageClass(method_descriptor.output_type)</code> from <code>google.protobuf.message_factory</code>.
+- Store <code>self._start_time = time.monotonic()</code>, <code>self.timeout = timeout</code>, <code>self._metadata_all: dict[str, list[str | bytes]] | None = None</code>, <code>self._metadata: dict[str, str | bytes] | None = None</code>.
+- Populate <code>_metadata_all</code> once when <code>is None</code> by iterating <code>self.grpc_context.invocation_metadata() or ()</code> (handling both <code>(k, v)</code> tuples and <code>grpc.aio.Metadatum</code> objects). Populate <code>_metadata</code> once when <code>is None</code> as <code>{k: values[-1] for k, values in self.metadata_all.items()}</code>.
+- <code>get_metadata(key)</code> returns <code>list(self.metadata_all.get(key, ()))</code> (defensive copy).</p>
+<ul>
+<li>[ ] <strong>Step 4: Run tests to verify pass</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_context.py tests/test_middleware.py -v &amp;&amp; poetry run mypy fast_grpc/context.py</code>
+Expected: PASS</p>
+<ul>
+<li>[ ] <strong>Step 5: Commit</strong></li>
+</ul>
+<pre><code class="language-bash">git add fast_grpc/context.py tests/test_context.py tests/test_middleware.py
+git commit -m &quot;refactor(context): use GetMessageClass, monotonic clock, and multi-value metadata cache&quot;
+</code></pre>
+<hr />
+<h3 id="task-3-async-healthmanager-fast_grpchealthpy">Task 3: Async <code>HealthManager</code> (<code>fast_grpc/health.py</code>)</h3>
+<p><strong>Files:</strong>
+- Create: <code>fast_grpc/health.py</code>
+- Create: <code>tests/test_health.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>grpc_health.v1.health</code>, <code>grpc_health.v1.health_pb2</code>, <code>grpc_health.v1.health_pb2_grpc</code>
+- Produces:
+  <code>python
+  class HealthManager:
+      SERVICE_NAME: ClassVar[str] = health.SERVICE_NAME
+      def __init__(self) -&gt; None: ...
+      @property
+      def servicer(self) -&gt; health.aio.HealthServicer: ...
+      def register_to_server(
+          self,
+          server: grpc.aio.Server,
+          service_names: Sequence[str] = (),
+      ) -&gt; None: ...
+      async def mark_all_not_serving(self) -&gt; None: ...
+      async def mark_all_serving(self) -&gt; None: ...
+      async def set_status(self, service: str, status: int) -&gt; None: ...
+      async def set_serving(self, service: str = "") -&gt; None: ...
+      async def set_not_serving(self, service: str = "") -&gt; None: ...
+      async def enter_graceful_shutdown(self) -&gt; None: ...</code></p>
+<ul>
+<li>[ ] <strong>Step 1: Write failing tests in <code>tests/test_health.py</code></strong></li>
+</ul>
+<pre><code class="language-python">from unittest.mock import Mock, patch
+import grpc
+from grpc_health.v1 import health, health_pb2
+from fast_grpc.health import HealthManager
+
+
+async def test_health_manager_service_name():
+    assert HealthManager.SERVICE_NAME == &quot;grpc.health.v1.Health&quot;
+
+
+async def test_health_manager_lifecycle_statuses():
+    mgr = HealthManager()
+    mock_server = Mock(spec=grpc.aio.Server)
+    with patch(&quot;fast_grpc.health.health_pb2_grpc.add_HealthServicer_to_server&quot;) as mock_add:
+        mgr.register_to_server(mock_server, [&quot;pkg.Greeter&quot;, &quot;pkg.Greeter&quot;, &quot;pkg.Order&quot;])
+    mock_add.assert_called_once_with(mgr.servicer, mock_server)
+    assert isinstance(mgr.servicer, health.aio.HealthServicer)
+
+    # Overrides aio.HealthServicer default &quot;&quot; -&gt; SERVING before start
+    await mgr.mark_all_not_serving()
+    for name in (&quot;&quot;, &quot;pkg.Greeter&quot;, &quot;pkg.Order&quot;):
+        resp = await mgr.servicer.Check(health_pb2.HealthCheckRequest(service=name), Mock())
+        assert resp.status == health_pb2.HealthCheckResponse.NOT_SERVING
+
+    await mgr.mark_all_serving()
+    for name in (&quot;&quot;, &quot;pkg.Greeter&quot;, &quot;pkg.Order&quot;):
+        resp = await mgr.servicer.Check(health_pb2.HealthCheckRequest(service=name), Mock())
+        assert resp.status == health_pb2.HealthCheckResponse.SERVING
+
+    # Dynamic programmatic override
+    await mgr.set_not_serving(&quot;pkg.Order&quot;)
+    resp = await mgr.servicer.Check(health_pb2.HealthCheckRequest(service=&quot;pkg.Order&quot;), Mock())
+    assert resp.status == health_pb2.HealthCheckResponse.NOT_SERVING
+    await mgr.set_serving(&quot;pkg.Order&quot;)
+    resp = await mgr.servicer.Check(health_pb2.HealthCheckRequest(service=&quot;pkg.Order&quot;), Mock())
+    assert resp.status == health_pb2.HealthCheckResponse.SERVING
+
+    # Graceful shutdown flips all to NOT_SERVING permanently and is idempotent
+    await mgr.enter_graceful_shutdown()
+    await mgr.enter_graceful_shutdown()
+    await mgr.set_serving(&quot;&quot;)
+    for name in (&quot;&quot;, &quot;pkg.Greeter&quot;, &quot;pkg.Order&quot;):
+        resp = await mgr.servicer.Check(health_pb2.HealthCheckRequest(service=name), Mock())
+        assert resp.status == health_pb2.HealthCheckResponse.NOT_SERVING
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: Run test to verify failure</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_health.py -v</code>
+Expected: FAIL (<code>ModuleNotFoundError: No module named 'fast_grpc.health'</code>)</p>
+<ul>
+<li>[ ] <strong>Step 3: Implement <code>HealthManager</code> in <code>fast_grpc/health.py</code></strong></li>
+</ul>
+<p>Implement <code>HealthManager</code> per the Interfaces block:
+- Instantiate <code>self._servicer = health.aio.HealthServicer()</code> and <code>self._service_names: list[str] = [health.OVERALL_HEALTH]</code>.
+- <code>register_to_server(server, service_names=())</code> deduplicates <code>[health.OVERALL_HEALTH, *service_names]</code> preserving order, stores it on <code>self._service_names</code>, and calls <code>health_pb2_grpc.add_HealthServicer_to_server(self._servicer, server)</code>.
+- <code>mark_all_not_serving()</code> / <code>mark_all_serving()</code> await <code>self._servicer.set(name, status)</code> for every name in <code>self._service_names</code>.
+- <code>enter_graceful_shutdown()</code> awaits <code>self._servicer.enter_graceful_shutdown()</code>.</p>
+<ul>
+<li>[ ] <strong>Step 4: Run tests and mypy to verify pass</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_health.py -v &amp;&amp; poetry run mypy fast_grpc/health.py</code>
+Expected: PASS</p>
+<ul>
+<li>[ ] <strong>Step 5: Commit</strong></li>
+</ul>
+<pre><code class="language-bash">git add fast_grpc/health.py tests/test_health.py
+git commit -m &quot;feat(health): add async HealthManager backed by grpc_health.v1.health.aio&quot;
+</code></pre>
+<hr />
+<h3 id="task-4-stateless-service-boundservice-registration-validation-real-deadline-enforcement-fast_grpcservicepy">Task 4: Stateless <code>Service</code>, <code>BoundService</code>, Registration Validation &amp; Real Deadline Enforcement (<code>fast_grpc/service.py</code>)</h3>
+<p><strong>Files:</strong>
+- Modify: <code>fast_grpc/service.py:1-443</code>
+- Modify: <code>tests/test_service.py</code>
+- Modify: <code>tests/test_production_features.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>ServiceContext(..., timeout=...)</code> (Task 2)
+- Produces:
+  ```python
+  @dataclass(frozen=True)
+  class BoundService:
+      service: BaseService
+      pb_full_name: str
+      servicer_class: type
+      servicer_instance: Any</p>
+<p>class BaseService(ABC):
+      def <strong>init</strong>(self, name: str, timeout: float | None = None) -&gt; None: ...
+      def unary_unary(..., timeout: float | None = None): ...
+      def unary_stream(..., timeout: float | None = None): ...
+      def stream_unary(..., timeout: float | None = None): ...
+      def stream_stream(..., timeout: float | None = None): ...
+      def copy(self) -&gt; BaseService: ...  # preserves timeout
+      def bind_to_server(
+          self,
+          server: Any,
+          middlewares: list[Callable] | None = None,
+          server_streaming_middlewares: list[Callable] | None = None,
+          default_timeout: float | None = None,
+      ) -&gt; BoundService | None: ...
+      def add_to_server(...) -&gt; BoundService | None: ...  # alias to bind_to_server</p>
+<p>def make_grpc_service_from_methods(
+      pb2: Any,
+      service_name: str,
+      interface_class: type,
+      methods: Dict[str, MethodType],
+      middlewares: list[Callable],
+      server_streaming_middlewares: list[Callable],
+      resolved_timeouts: dict[str, float | None] | None = None,
+  ) -&gt; type: ...
+  ```</p>
+<ul>
+<li>[ ] <strong>Step 1: Write failing tests in <code>tests/test_service.py</code> and update <code>tests/test_production_features.py</code></strong></li>
+</ul>
+<p>Add tests in <code>tests/test_service.py</code> covering:</p>
+<pre><code class="language-python">async def test_non_positive_timeout_raises():
+    async def endpoint(request: RequestModel) -&gt; ResponseModel:
+        return ResponseModel(reply=&quot;ok&quot;)
+
+    for bad in (0, 0.0, -1.0):
+        with pytest.raises(ValueError, match=&quot;positive&quot;):
+            UnaryUnaryMethod(endpoint=endpoint, timeout=bad)
+        with pytest.raises(ValueError, match=&quot;positive&quot;):
+            Service(&quot;S&quot;, &quot;s.proto&quot;, timeout=bad)
+
+
+async def test_endpoint_async_validation_and_callable_unwrapping():
+    def sync_endpoint(request: RequestModel) -&gt; ResponseModel:
+        return ResponseModel(reply=&quot;ok&quot;)
+
+    async def async_unary(request: RequestModel) -&gt; ResponseModel:
+        return ResponseModel(reply=&quot;ok&quot;)
+
+    async def async_stream(request: RequestModel):
+        yield ResponseModel(reply=&quot;ok&quot;)
+
+    class CallableUnary:
+        async def __call__(self, request: RequestModel) -&gt; ResponseModel:
+            return ResponseModel(reply=&quot;ok&quot;)
+
+    with pytest.raises(TypeError, match=&quot;async&quot;):
+        UnaryUnaryMethod(endpoint=sync_endpoint)
+    with pytest.raises(TypeError, match=&quot;async generator&quot;):
+        UnaryStreamMethod(endpoint=async_unary)
+    with pytest.raises(TypeError, match=&quot;async generator&quot;):
+        StreamStreamMethod(endpoint=sync_endpoint)
+
+    assert UnaryUnaryMethod(endpoint=CallableUnary()).name == &quot;CallableUnary&quot;
+    assert UnaryStreamMethod(endpoint=async_stream).name == &quot;AsyncStream&quot;
+
+
+async def test_invalid_non_class_model_raises_value_error():
+    from typing import Union
+
+    async def endpoint(request: RequestModel) -&gt; ResponseModel:
+        return ResponseModel(reply=&quot;ok&quot;)
+
+    with pytest.raises(ValueError, match=&quot;request_model&quot;):
+        UnaryUnaryMethod(endpoint=endpoint, request_model=Union[RequestModel, ResponseModel])  # type: ignore
+
+
+async def test_service_decorators_accept_timeout_and_copy_preserves_timeout():
+    import types
+    srv = Service(&quot;S&quot;, &quot;s.proto&quot;, timeout=10.0)
+
+    @srv.unary_unary(timeout=2.5)
+    async def u1(req: RequestModel) -&gt; ResponseModel:
+        return ResponseModel(reply=req.message)
+
+    @srv.unary_stream(timeout=3.5)
+    async def u2(req: RequestModel):
+        yield ResponseModel(reply=req.message)
+
+    @srv.stream_unary(timeout=4.5)
+    async def s1(reqs: AsyncIterator[RequestModel]) -&gt; ResponseModel:
+        return ResponseModel(reply=&quot;ok&quot;)
+
+    @srv.stream_stream(timeout=5.5)
+    async def s2(reqs: AsyncIterator[RequestModel]):
+        yield ResponseModel(reply=&quot;ok&quot;)
+
+    assert srv.methods[&quot;U1&quot;].timeout == 2.5
+    assert srv.methods[&quot;U2&quot;].timeout == 3.5
+    assert srv.methods[&quot;S1&quot;].timeout == 4.5
+    assert srv.methods[&quot;S2&quot;].timeout == 5.5
+    assert srv.copy().timeout == 10.0
+
+    pb2_srv = Pb2Service(&quot;S&quot;, types.ModuleType(&quot;m_pb2&quot;), types.ModuleType(&quot;m_pb2_grpc&quot;), timeout=7.0)
+    assert pb2_srv.copy().timeout == 7.0
+
+
+async def test_unary_real_slow_endpoint_cancelled_by_timeout():
+    import asyncio, grpc
+    from unittest.mock import AsyncMock, Mock, patch
+
+    completed = False
+
+    async def slow_endpoint(request: RequestModel) -&gt; ResponseModel:
+        nonlocal completed
+        await asyncio.sleep(5.0)
+        completed = True
+        return ResponseModel(reply=&quot;late&quot;)
+
+    method = UnaryUnaryMethod(endpoint=slow_endpoint, timeout=0.05)
+    mock_ctx = Mock(timeout=0.05, elapsed_seconds=0.0, elapsed_time=0)
+    mock_ctx.time_remaining.return_value = None
+    mock_ctx.abort = AsyncMock()
+    mock_ctx.service_method = method
+
+    with patch(&quot;fast_grpc.service.message_to_pydantic&quot;, return_value=RequestModel(message=&quot;hi&quot;)):
+        result = await method(Mock(), mock_ctx)
+
+    assert completed is False
+    assert result is None
+    mock_ctx.abort.assert_awaited_once_with(grpc.StatusCode.DEADLINE_EXCEEDED, &quot;Server timeout: 0.05s&quot;)
+
+
+async def test_unary_client_deadline_tighter_than_server_timeout():
+    import asyncio, grpc
+    from unittest.mock import AsyncMock, Mock, patch
+
+    async def slow_endpoint(request: RequestModel) -&gt; ResponseModel:
+        await asyncio.sleep(5.0)
+        return ResponseModel(reply=&quot;late&quot;)
+
+    method = UnaryUnaryMethod(endpoint=slow_endpoint, timeout=10.0)
+    mock_ctx = Mock(timeout=10.0, elapsed_seconds=0.0, elapsed_time=0)
+    mock_ctx.time_remaining.return_value = 0.05
+    mock_ctx.abort = AsyncMock()
+    mock_ctx.service_method = method
+
+    with patch(&quot;fast_grpc.service.message_to_pydantic&quot;, return_value=RequestModel(message=&quot;hi&quot;)):
+        await method(Mock(), mock_ctx)
+
+    mock_ctx.abort.assert_awaited_once_with(grpc.StatusCode.DEADLINE_EXCEEDED, &quot;Client deadline exceeded&quot;)
+
+
+async def test_unary_stream_timeout_cancels_hung_generator_and_closes():
+    import asyncio, grpc
+    from unittest.mock import AsyncMock, Mock, patch
+    from fast_grpc.middleware import ServerStreamingErrorMiddleware
+
+    cleaned_up = False
+
+    async def hung_stream(request: RequestModel):
+        nonlocal cleaned_up
+        try:
+            yield ResponseModel(reply=&quot;first&quot;)
+            await asyncio.sleep(5.0)
+            yield ResponseModel(reply=&quot;never&quot;)
+        finally:
+            cleaned_up = True
+
+    method = UnaryStreamMethod(endpoint=hung_stream, timeout=0.08)
+    mock_ctx = Mock(timeout=0.08, elapsed_seconds=0.0, elapsed_time=0)
+    mock_ctx.time_remaining.return_value = float(&quot;inf&quot;)
+    mock_ctx.service_method = method
+
+    class FakeAbortError(BaseException):
+        pass
+
+    async def fake_abort(code, details):
+        raise FakeAbortError(code, details)
+
+    mock_ctx.abort = AsyncMock(side_effect=fake_abort)
+    mw = ServerStreamingErrorMiddleware()
+
+    with (
+        patch(&quot;fast_grpc.service.message_to_pydantic&quot;, return_value=RequestModel(message=&quot;hi&quot;)),
+        patch.object(method, &quot;serialize_response&quot;, side_effect=lambda r, c: r),
+    ):
+        items = []
+        with pytest.raises(FakeAbortError):
+            async for item in mw(method.__call__, Mock(), mock_ctx):
+                items.append(item)
+
+    assert len(items) == 1
+    assert cleaned_up is True
+    mock_ctx.abort.assert_awaited_once_with(grpc.StatusCode.DEADLINE_EXCEEDED, &quot;Server timeout: 0.08s&quot;)
+
+
+async def test_bind_to_server_stateless_reusable_and_single_pb2_import():
+    from unittest.mock import MagicMock, Mock, patch
+    from google.protobuf import wrappers_pb2
+
+    srv = Service(&quot;Greeter&quot;, &quot;greeter.proto&quot;, timeout=10.0)
+
+    @srv.unary_unary()
+    async def say_hello(request: RequestModel) -&gt; ResponseModel:
+        return ResponseModel(reply=request.message)
+
+    mock_pb2 = MagicMock()
+    mock_method_desc = MagicMock(
+        input_type=wrappers_pb2.StringValue.DESCRIPTOR,
+        output_type=wrappers_pb2.StringValue.DESCRIPTOR,
+    )
+    mock_service_desc = MagicMock(full_name=&quot;greeter.Greeter&quot;, methods_by_name={&quot;SayHello&quot;: mock_method_desc})
+    mock_pb2.DESCRIPTOR.services_by_name = {&quot;Greeter&quot;: mock_service_desc}
+
+    class DummyServicer:
+        pass
+
+    mock_pb2_grpc = MagicMock()
+    mock_pb2_grpc.GreeterServicer = DummyServicer
+
+    with patch.object(srv, &quot;import_pb_modules&quot;, return_value=(mock_pb2, mock_pb2_grpc)) as mock_imp:
+        bound1 = srv.bind_to_server(Mock(), default_timeout=30.0)
+        bound2 = srv.bind_to_server(Mock(), default_timeout=30.0)
+
+    assert bound1 is not None and bound2 is not None
+    assert bound1.pb_full_name == &quot;greeter.Greeter&quot;
+    assert bound1.servicer_instance is not bound2.servicer_instance
+    assert mock_imp.call_count == 2  # once per bind, never extra calls
+    assert srv.methods[&quot;SayHello&quot;].timeout is None  # never mutated!
+    assert not hasattr(srv, &quot;grpc_servicer&quot;)
+
+
+async def test_serialize_response_skips_revalidation_for_matching_model():
+    from unittest.mock import Mock, patch
+
+    async def endpoint(request: RequestModel) -&gt; ResponseModel:
+        return ResponseModel(reply=&quot;ok&quot;)
+
+    method = UnaryUnaryMethod(endpoint=endpoint)
+    resp = ResponseModel(reply=&quot;already-valid&quot;)
+    mock_ctx = Mock(output_type=type(&quot;DummyPB&quot;, (), {}))
+
+    with (
+        patch.object(ResponseModel, &quot;model_validate&quot;, side_effect=AssertionError(&quot;should not revalidate&quot;)),
+        patch(&quot;fast_grpc.service.pydantic_to_message&quot;, return_value=&quot;pb_msg&quot;) as mock_p2m,
+    ):
+        assert method.serialize_response(resp, mock_ctx) == &quot;pb_msg&quot;
+    mock_p2m.assert_called_once_with(resp, mock_ctx.output_type)
+</code></pre>
+<p>Also update existing tests in <code>tests/test_service.py</code> (<code>test_unary_timeout_aborts_when_exceeded</code>, <code>test_unary_timeout_proceeds_when_not_exceeded</code>, <code>test_unary_stream_timeout_aborts_mid_stream</code>, <code>test_make_grpc_service_from_methods</code>) and <code>tests/test_production_features.py</code> (<code>test_server_timeout_aborts_request</code>) so mocks supply <code>elapsed_seconds</code> and <code>timeout</code> / <code>time_remaining</code> and assert <code>endpoint</code> is not executed after abort.</p>
+<ul>
+<li>[ ] <strong>Step 2: Run tests to verify failure</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_service.py tests/test_production_features.py -v</code>
+Expected: FAIL</p>
+<ul>
+<li>[ ] <strong>Step 3: Implement <code>BoundService</code>, validation, stateless binding, and real deadline enforcement in <code>fast_grpc/service.py</code></strong></li>
+</ul>
+<p>Key implementation details:
+1. Define <code>@dataclass(frozen=True) class BoundService</code> (<code>service</code>, <code>pb_full_name</code>, <code>servicer_class</code>, <code>servicer_instance</code>).
+2. Add <code>_unwrap_callable(endpoint)</code> (unwraps <code>functools.partial</code> and callable instances' <code>__call__</code>, also extracting default name via <code>getattr(endpoint, "__name__", None) or type(endpoint).__name__</code>). Validate <code>iscoroutinefunction</code> for unary-response modes and <code>isasyncgenfunction</code> for streaming-response modes; raise <code>TypeError</code> otherwise.
+3. Validate <code>timeout is not None and timeout &lt;= 0</code> → <code>ValueError("timeout must be positive")</code> in <code>BaseMethod.__init__</code> and <code>BaseService.__init__</code>. Validate models with <code>not isinstance(model, type) or not issubclass(model, BaseModel)</code> → <code>ValueError</code>.
+4. In <code>BaseMethod.serialize_response</code>: if <code>self.response_model</code> and <code>isinstance(response, self.response_model)</code>, pass <code>response</code> directly to <code>pydantic_to_message</code> without re-validating.
+5. Add deadline helpers on <code>BaseMethod</code>:
+   <code>python
+   def _resolve_deadline(self, context: ServiceContext) -&gt; tuple[float | None, str]:
+       configured = getattr(context, "timeout", None)
+       if configured is None:
+           configured = self.timeout
+       server_rem = (
+           configured - context.elapsed_seconds if configured is not None else None
+       )
+       raw_client = context.time_remaining()
+       client_rem = (
+           float(raw_client)
+           if isinstance(raw_client, (int, float)) and not math.isinf(raw_client)
+           else None
+       )
+       if server_rem is None and client_rem is None:
+           return None, ""
+       if client_rem is None or (server_rem is not None and server_rem &lt;= client_rem):
+           return server_rem, f"Server timeout: {configured}s"
+       return client_rem, "Client deadline exceeded"</code>
+6. Update <code>UnaryUnaryMethod.__call__</code> (inherited by <code>StreamUnaryMethod</code>): check <code>remaining &lt;= 0</code> → abort &amp; return; wrap <code>await self.endpoint(**values)</code> with <code>asyncio.wait_for(..., timeout=remaining)</code> when <code>remaining is not None</code>; on <code>asyncio.TimeoutError</code> → abort &amp; return.
+7. Update <code>UnaryStreamMethod.__call__</code> (inherited by <code>StreamStreamMethod</code>): check <code>remaining &lt;= 0</code> before calling endpoint; iterate <code>while True:</code> with <code>remaining</code> recomputed before each <code>iterator_response.__anext__()</code>, wrapped in <code>asyncio.wait_for(..., timeout=remaining)</code>, catching <code>StopAsyncIteration</code> (<code>break</code>) and <code>asyncio.TimeoutError</code> (abort &amp; return); wrap loop in <code>try / finally:</code> calling <code>await iterator_response.aclose()</code> if <code>hasattr(iterator_response, "aclose")</code>.
+8. Remove <code>self.grpc_servicer</code> from <code>BaseService</code>; add <code>timeout: float | None = None</code> to all 4 <code>BaseService</code> decorators; preserve <code>timeout=self.timeout</code> in <code>BaseService.copy()</code>, <code>Service.copy()</code>, <code>Pb2Service.copy()</code>.
+9. Implement <code>BaseService.bind_to_server(..., default_timeout=None) -&gt; BoundService | None</code> resolving <code>resolved_timeouts</code> via explicit <code>is not None</code> chain (<code>method &gt; service &gt; default_timeout</code>) without mutating <code>method.timeout</code>, calling <code>import_pb_modules()</code> once, and returning <code>BoundService</code>. Make <code>add_to_server</code> delegate to <code>bind_to_server</code>.
+10. Update <code>make_grpc_service_from_methods</code> to accept <code>resolved_timeouts: dict[str, float | None] | None = None</code> and pass <code>timeout=effective_timeout</code> into <code>ServiceContext(...)</code>.</p>
+<ul>
+<li>[ ] <strong>Step 4: Run tests and mypy to verify pass</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_service.py tests/test_production_features.py -v &amp;&amp; poetry run mypy fast_grpc/service.py</code>
+Expected: PASS</p>
+<ul>
+<li>[ ] <strong>Step 5: Commit</strong></li>
+</ul>
+<pre><code class="language-bash">git add fast_grpc/service.py tests/test_service.py tests/test_production_features.py
+git commit -m &quot;feat(service): add BoundService, stateless binding, async validation, and real asyncio.wait_for timeouts&quot;
+</code></pre>
+<hr />
+<h3 id="task-5-serverconfig-serverrunner-fast_grpcserverpy">Task 5: <code>ServerConfig</code> &amp; <code>ServerRunner</code> (<code>fast_grpc/server.py</code>)</h3>
+<p><strong>Files:</strong>
+- Create: <code>fast_grpc/server.py</code>
+- Create: <code>tests/test_server.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>HealthManager</code> (Task 3), <code>BoundService</code> (Task 4), <code>FastGRPC</code> protocol (<code>.lifespan</code>, <code>.add_to_server(server) -&gt; list[BoundService]</code>, <code>.enable_server_reflection(server, bound_services=..., extra_service_names=...)</code>)
+- Produces:
+  ```python
+  @dataclass
+  class ServerConfig:
+      host: str | None = "127.0.0.1"
+      port: int | None = 50051
+      ssl_certificate_chain: str | Path | None = None
+      ssl_private_key: str | Path | None = None
+      ca_certificate: str | Path | None = None
+      reflection_enable: bool = True
+      health_check: bool = False
+      health_manager: HealthManager | None = None
+      graceful_timeout: float | None = None
+      graceful_drain_delay: float = 0.0
+      options: Sequence[tuple[str, Any]] | None = None
+      interceptors: Sequence[grpc.aio.ServerInterceptor] | None = None
+      maximum_concurrent_rpcs: int | None = None
+      compression: grpc.Compression | None = None</p>
+<p>class ServerRunner:
+      def <strong>init</strong>(
+          self,
+          app: Any,
+          config: ServerConfig | None = None,
+          *,
+          server: grpc.aio.Server | None = None,
+      ) -&gt; None: ...
+      app: Any
+      config: ServerConfig
+      server: grpc.aio.Server | None
+      health: HealthManager | None
+      bound_services: list[BoundService]
+      bound_port: int | None
+      async def start(self) -&gt; None: ...
+      async def stop(self) -&gt; None: ...
+      async def serve(self) -&gt; None: ...
+      async def <strong>aenter</strong>(self) -&gt; ServerRunner: ...
+      async def <strong>aexit</strong>(self, exc_type, exc, tb) -&gt; None: ...
+  ```</p>
+<ul>
+<li>[ ] <strong>Step 1: Write failing tests in <code>tests/test_server.py</code></strong></li>
+</ul>
+<p>Include tests pinning all validations, lifecycle ordering, external server rules, and Review Focus items #1 &amp; #5:</p>
+<pre><code class="language-python">async def test_server_config_validation():
+    with pytest.raises(ValueError, match=&quot;ssl_private_key&quot;):
+        ServerConfig(ssl_certificate_chain=&quot;cert.pem&quot;)
+    with pytest.raises(ValueError, match=&quot;ca_certificate&quot;):
+        ServerConfig(ca_certificate=&quot;ca.pem&quot;)
+    with pytest.raises(ValueError, match=&quot;graceful_timeout&quot;):
+        ServerConfig(graceful_timeout=-1.0)
+    with pytest.raises(ValueError, match=&quot;graceful_drain_delay&quot;):
+        ServerConfig(graceful_drain_delay=-0.1)
+    with pytest.raises(ValueError, match=&quot;port&quot;):
+        ServerConfig(port=70000)
+    with pytest.raises(ValueError, match=&quot;maximum_concurrent_rpcs&quot;):
+        ServerConfig(maximum_concurrent_rpcs=0)
+    cfg = ServerConfig(health_manager=HealthManager())
+    assert cfg.health_check is True
+
+
+async def test_external_server_validation_and_skip_port_binding():
+    app = Mock(lifespan=None)
+    app.add_to_server.return_value = []
+    ext = AsyncMock(spec=grpc.aio.Server)
+    ext.add_insecure_port = Mock(return_value=12345)
+
+    with pytest.raises(ValueError, match=&quot;options&quot;):
+        ServerRunner(app, ServerConfig(host=None, port=None, options=[(&quot;a&quot;, 1)]), server=ext)
+    with pytest.raises(ValueError, match=&quot;host.*port&quot;):
+        ServerRunner(app, ServerConfig(host=&quot;127.0.0.1&quot;, port=None), server=ext)
+
+    runner = ServerRunner(app, ServerConfig(host=None, port=None, reflection_enable=False), server=ext)
+    async with runner:
+        assert runner.bound_port is None
+    ext.add_insecure_port.assert_not_called()
+
+
+async def test_server_runner_startup_and_shutdown_order():
+    events: list[str] = []
+
+    @asynccontextmanager
+    async def lifespan(app):
+        events.append(&quot;lifespan_enter&quot;)
+        yield
+        events.append(&quot;lifespan_exit&quot;)
+
+    app = Mock(lifespan=lifespan)
+    bound = BoundService(service=Mock(), pb_full_name=&quot;pkg.Greeter&quot;, servicer_class=object, servicer_instance=object())
+    app.add_to_server.side_effect = lambda s: (events.append(&quot;add_to_server&quot;), [bound])[1]
+    app.enable_server_reflection.side_effect = lambda s, **kw: events.append(
+        f&quot;reflection:{kw['extra_service_names']}&quot;
+    )
+
+    health_mgr = HealthManager()
+    orig_not_serving = health_mgr.mark_all_not_serving
+    orig_serving = health_mgr.mark_all_serving
+    orig_shutdown = health_mgr.enter_graceful_shutdown
+    health_mgr.mark_all_not_serving = AsyncMock(side_effect=lambda: (events.append(&quot;health_not_serving&quot;), orig_not_serving())[1])
+    health_mgr.mark_all_serving = AsyncMock(side_effect=lambda: (events.append(&quot;health_serving&quot;), orig_serving())[1])
+    health_mgr.enter_graceful_shutdown = AsyncMock(side_effect=lambda: (events.append(&quot;health_shutdown&quot;), orig_shutdown())[1])
+
+    mock_server = AsyncMock(spec=grpc.aio.Server)
+    mock_server.add_insecure_port = Mock(side_effect=lambda addr: (events.append(&quot;bind&quot;), 50051)[1])
+    mock_server.start = AsyncMock(side_effect=lambda: events.append(&quot;server_start&quot;))
+    mock_server.stop = AsyncMock(side_effect=lambda grace: events.append(f&quot;server_stop:{grace}&quot;))
+
+    cfg = ServerConfig(
+        host=&quot;127.0.0.1&quot;, port=50051, reflection_enable=True,
+        health_manager=health_mgr, graceful_timeout=5.0, graceful_drain_delay=0.01,
+    )
+    runner = ServerRunner(app, cfg, server=mock_server)
+    async with runner:
+        assert runner.bound_port == 50051
+
+    assert events == [
+        &quot;lifespan_enter&quot;,
+        &quot;add_to_server&quot;,
+        &quot;health_not_serving&quot;,
+        &quot;reflection:('grpc.health.v1.Health',)&quot;,
+        &quot;bind&quot;,
+        &quot;server_start&quot;,
+        &quot;health_serving&quot;,
+        &quot;health_shutdown&quot;,
+        &quot;server_stop:5.0&quot;,
+        &quot;lifespan_exit&quot;,
+    ]
+
+
+async def test_server_runner_cleans_up_lifespan_on_port_bind_failure():
+    events: list[str] = []
+
+    @asynccontextmanager
+    async def lifespan(app):
+        events.append(&quot;enter&quot;)
+        try:
+            yield
+        finally:
+            events.append(&quot;exit&quot;)
+
+    app = Mock(lifespan=lifespan)
+    app.add_to_server.return_value = []
+    mock_server = AsyncMock(spec=grpc.aio.Server)
+    mock_server.add_insecure_port = Mock(return_value=0)
+
+    runner = ServerRunner(app, ServerConfig(reflection_enable=False), server=mock_server)
+    with pytest.raises(RuntimeError, match=&quot;Failed to bind&quot;):
+        await runner.start()
+    assert events == [&quot;enter&quot;, &quot;exit&quot;]
+
+
+async def test_server_runner_stop_idempotent_and_exits_lifespan_on_server_stop_error():
+    exit_count = 0
+
+    @asynccontextmanager
+    async def lifespan(app):
+        nonlocal exit_count
+        yield
+        exit_count += 1
+
+    app = Mock(lifespan=lifespan)
+    app.add_to_server.return_value = []
+    mock_server = AsyncMock(spec=grpc.aio.Server)
+    mock_server.add_insecure_port = Mock(return_value=50051)
+    mock_server.stop = AsyncMock(side_effect=RuntimeError(&quot;stop boom&quot;))
+
+    runner = ServerRunner(app, ServerConfig(reflection_enable=False), server=mock_server)
+    await runner.start()
+    with pytest.raises(RuntimeError, match=&quot;stop boom&quot;):
+        await runner.stop()
+    await runner.stop()  # idempotent second call must not raise or re-exit lifespan
+    assert exit_count == 1
+
+
+async def test_server_runner_serve_removes_signal_handlers_on_cancel():
+    import asyncio, signal
+
+    app = Mock(lifespan=None)
+    app.add_to_server.return_value = []
+    mock_server = AsyncMock(spec=grpc.aio.Server)
+    mock_server.add_insecure_port = Mock(return_value=50051)
+    never = asyncio.Event()
+    mock_server.wait_for_termination = AsyncMock(side_effect=never.wait)
+
+    runner = ServerRunner(app, ServerConfig(reflection_enable=False, graceful_timeout=1.0), server=mock_server)
+    loop = asyncio.get_running_loop()
+    with (
+        patch.object(loop, &quot;add_signal_handler&quot;) as mock_add,
+        patch.object(loop, &quot;remove_signal_handler&quot;) as mock_remove,
+    ):
+        task = asyncio.create_task(runner.serve())
+        await asyncio.sleep(0.02)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert mock_add.call_count == 2
+    removed_sigs = {c.args[0] for c in mock_remove.call_args_list}
+    assert removed_sigs == {signal.SIGTERM, signal.SIGINT}
+    mock_server.stop.assert_awaited_once_with(1.0)
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: Run tests to verify failure</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_server.py -v</code>
+Expected: FAIL (<code>ModuleNotFoundError: No module named 'fast_grpc.server'</code>)</p>
+<ul>
+<li>[ ] <strong>Step 3: Implement <code>ServerConfig</code> and <code>ServerRunner</code> in <code>fast_grpc/server.py</code></strong></li>
+</ul>
+<p>Implement <code>ServerConfig</code> and <code>ServerRunner</code> per Spec Section 5.3:
+- Validate all fields in <code>ServerConfig.__post_init__</code> (if <code>health_manager is not None</code>, set <code>self.health_check = True</code>).
+- Validate external <code>server</code> constraints in <code>ServerRunner.__init__</code> (construction-only options forbidden with external <code>server</code>; <code>host</code>/<code>port</code> must either both be set or both <code>None</code>, and when <code>server is None</code> both must be non-<code>None</code>).
+- <code>start()</code> uses <code>contextlib.AsyncExitStack</code>, enters <code>app.lifespan(app)</code> if present, and wraps steps 2a–2g in <code>try / except BaseException: await self._exit_stack.aclose(); raise</code>.
+- <code>_bind_port(server)</code> reads PEM bytes from <code>Path(ssl_certificate_chain)</code> / <code>Path(ssl_private_key)</code> / optional <code>Path(ca_certificate)</code>, creates <code>grpc.ssl_server_credentials</code>, binds via <code>add_secure_port</code> or <code>add_insecure_port</code>, verifies <code>bound_port != 0</code> else raises <code>RuntimeError</code>.
+- <code>stop()</code> guards via <code>self._stopped</code> flag; executes <code>health.enter_graceful_shutdown()</code>, optional <code>graceful_drain_delay</code>, and <code>server.stop(graceful_timeout)</code> inside <code>try / finally: await self._exit_stack.aclose()</code>.
+- <code>serve()</code> starts server, registers <code>SIGTERM</code>/<code>SIGINT</code> on <code>asyncio.get_running_loop()</code> (catching <code>NotImplementedError</code>), races <code>stop_event.wait()</code> vs <code>server.wait_for_termination()</code> via <code>asyncio.wait(..., return_when=FIRST_COMPLETED)</code> cancelling the loser task cleanly, and in <code>finally:</code> removes registered signal handlers and calls <code>await self.stop()</code>.</p>
+<ul>
+<li>[ ] <strong>Step 4: Run tests and mypy to verify pass</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_server.py -v &amp;&amp; poetry run mypy fast_grpc/server.py</code>
+Expected: PASS</p>
+<ul>
+<li>[ ] <strong>Step 5: Commit</strong></li>
+</ul>
+<pre><code class="language-bash">git add fast_grpc/server.py tests/test_server.py
+git commit -m &quot;feat(server): add ServerConfig and ServerRunner with lifespan, TLS, health drain, and signal cleanup&quot;
+</code></pre>
+<hr />
+<h3 id="task-6-refactor-fastgrpc-package-exports-fast_grpcapppy-fast_grpc__init__py">Task 6: Refactor <code>FastGRPC</code> &amp; Package Exports (<code>fast_grpc/app.py</code>, <code>fast_grpc/__init__.py</code>)</h3>
+<p><strong>Files:</strong>
+- Modify: <code>fast_grpc/app.py:1-343</code>
+- Modify: <code>fast_grpc/__init__.py:1-13</code>
+- Modify: <code>tests/test_app.py</code></p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>ServerConfig</code>, <code>ServerRunner</code> (Task 5), <code>HealthManager</code> (Task 3), <code>BoundService</code>, <code>BaseService</code> (Task 4)
+- Produces:
+  <code>python
+  class FastGRPC:
+      service: Service
+      lifespan: Callable[[FastGRPC], AsyncContextManager[Any]] | None
+      state: SimpleNamespace
+      def __init__(
+          self,
+          *,
+          name: str = "FastGRPC",
+          proto: str = "fast_grpc.proto",
+          auto_gen_proto: bool = True,
+          type_mapping: dict[type, ProtoTag] | None = None,
+          compile_proto: bool = True,
+          generate_mypy: bool = False,
+          timeout: float | None = None,
+          lifespan: Callable[[FastGRPC], AsyncContextManager[Any]] | None = None,
+      ) -&gt; None: ...
+      def add_service(self, service: BaseService) -&gt; None: ...
+      def add_to_server(self, server: Server) -&gt; list[BoundService]: ...
+      def enable_server_reflection(
+          self,
+          server: Server,
+          bound_services: Sequence[BoundService] | None = None,
+          extra_service_names: Sequence[str] = (),
+      ) -&gt; None: ...
+      def run(self, ..., config: ServerConfig | None = None) -&gt; None: ...
+      async def run_async(self, ..., config: ServerConfig | None = None) -&gt; None: ...</code>
+  Plus <code>fast_grpc.__init__</code> re-exports <code>ServerConfig</code>, <code>ServerRunner</code>, <code>HealthManager</code>, <code>BoundService</code>.</p>
+<ul>
+<li>[ ] <strong>Step 1: Write failing tests in <code>tests/test_app.py</code></strong></li>
+</ul>
+<p>Update <code>tests/test_app.py</code> to use <code>tmp_path</code> in <code>test_setup</code>, <code>test_add_to_server</code>, and <code>test_timeout_resolution_chain_in_add_to_server</code> (eliminating stray <code>test.proto</code> in repo root), update <code>test_run_async_with_health_check</code> to test real <code>HealthManager</code> wiring instead of faking <code>sys.modules["grpc_health"]</code>, and add new tests:</p>
+<pre><code class="language-python">async def test_fastgrpc_invalid_timeout_raises():
+    with pytest.raises(ValueError, match=&quot;positive&quot;):
+        FastGRPC(timeout=0)
+    with pytest.raises(ValueError, match=&quot;positive&quot;):
+        FastGRPC(timeout=-5.0)
+
+
+async def test_add_service_does_not_mutate_input_and_preserves_timeout():
+    app = FastGRPC(name=&quot;Main&quot;, proto=&quot;main.proto&quot;, timeout=30.0)
+    srv = Service(name=&quot;Orders&quot;, timeout=5.0)
+    app.add_service(srv)
+    assert srv.proto == &quot;&quot;  # caller object untouched
+    stored = app._services[&quot;main.proto:Orders&quot;]
+    assert stored.timeout == 5.0
+
+
+async def test_add_service_merge_timeout_rules():
+    app = FastGRPC(name=&quot;Main&quot;, proto=&quot;main.proto&quot;, timeout=30.0)
+    assert app.service.timeout is None  # global fallback lives on app._timeout
+
+    # Merging into default service adopts service timeout without conflicting with app._timeout
+    srv1 = Service(name=&quot;Main&quot;, proto=&quot;main.proto&quot;, timeout=5.0)
+    app.add_service(srv1)
+    assert app._services[&quot;main.proto:Main&quot;].timeout == 5.0
+
+    # Conflicting non-None service timeouts raise ValueError
+    srv2 = Service(name=&quot;Main&quot;, proto=&quot;main.proto&quot;, timeout=10.0)
+    with pytest.raises(ValueError, match=&quot;Conflicting timeout&quot;):
+        app.add_service(srv2)
+
+
+async def test_run_async_rejects_config_plus_shortcut_kwargs():
+    app = FastGRPC(auto_gen_proto=False, compile_proto=False)
+    with pytest.raises(ValueError, match=&quot;config&quot;):
+        await app.run_async(host=&quot;0.0.0.0&quot;, config=ServerConfig())
+
+
+async def test_run_uses_asyncio_run():
+    app = FastGRPC(auto_gen_proto=False, compile_proto=False)
+    with patch(&quot;fast_grpc.app.asyncio.run&quot;) as mock_run:
+        app.run(port=50052)
+    mock_run.assert_called_once()
+    # Close the unawaited coroutine passed to mocked asyncio.run
+    mock_run.call_args.args[0].close()
+
+
+async def test_run_async_external_server_port_binding_defaults():
+    app = FastGRPC(auto_gen_proto=False, compile_proto=False)
+    ext = AsyncMock(spec=grpc.aio.Server)
+    ext.add_insecure_port = Mock(return_value=50051)
+    ext.wait_for_termination = AsyncMock(return_value=None)
+
+    await app.run_async(server=ext, reflection_enable=False)
+    ext.add_insecure_port.assert_not_called()
+
+    await app.run_async(server=ext, host=&quot;127.0.0.1&quot;, port=50051, reflection_enable=False)
+    ext.add_insecure_port.assert_called_once_with(&quot;127.0.0.1:50051&quot;)
+
+
+async def test_enable_server_reflection_uses_bound_services_without_reimporting():
+    from fast_grpc.service import BoundService
+
+    app = FastGRPC(name=&quot;Main&quot;, proto=&quot;main.proto&quot;, auto_gen_proto=False, compile_proto=False)
+    bound = BoundService(service=app.service, pb_full_name=&quot;main.Main&quot;, servicer_class=object, servicer_instance=object())
+    with (
+        patch.object(app.service, &quot;import_pb_modules&quot;, side_effect=AssertionError(&quot;should not reimport&quot;)),
+        patch(&quot;fast_grpc.app.reflection.enable_server_reflection&quot;) as mock_refl,
+    ):
+        app.enable_server_reflection(Mock(), bound_services=[bound], extra_service_names=(&quot;grpc.health.v1.Health&quot;,))
+    service_names = mock_refl.call_args.args[0]
+    assert service_names[:2] == [&quot;main.Main&quot;, &quot;grpc.health.v1.Health&quot;]
+
+
+async def test_public_exports():
+    import fast_grpc
+    for name in (&quot;FastGRPC&quot;, &quot;Service&quot;, &quot;Pb2Service&quot;, &quot;ServiceContext&quot;, &quot;ServerConfig&quot;, &quot;ServerRunner&quot;, &quot;HealthManager&quot;, &quot;BoundService&quot;):
+        assert hasattr(fast_grpc, name)
+</code></pre>
+<ul>
+<li>[ ] <strong>Step 2: Run tests to verify failure</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_app.py -v</code>
+Expected: FAIL</p>
+<ul>
+<li>
+<p>[ ] <strong>Step 3: Refactor <code>fast_grpc/app.py</code> and update <code>fast_grpc/__init__.py</code></strong></p>
+</li>
+<li>
+<p>In <code>fast_grpc/app.py</code>:</p>
+</li>
+<li>Remove unused <code>from grpc.aio._typing import ChannelArgumentType</code> and <code>import signal</code>.</li>
+<li>Validate <code>timeout is not None and timeout &lt;= 0</code> → <code>ValueError</code>.</li>
+<li>Set <code>self.service = Service(name=name, proto=proto, timeout=None)</code>, <code>self._services: dict[str, BaseService] = {self.service.full_name: self.service}</code>, <code>self.lifespan = lifespan</code>, <code>self.state = SimpleNamespace()</code>.</li>
+<li>Delegate <code>unary_unary</code>, <code>unary_stream</code>, <code>stream_unary</code>, <code>stream_stream</code> directly to <code>self.service.&lt;mode&gt;(...)</code>.</li>
+<li>Update <code>add_service(service)</code>: if <code>isinstance(service, Service)</code> and <code>not service.proto</code>, create a copy with <code>proto=self.service.proto, timeout=service.timeout</code> without mutating <code>service.proto</code>. Use <code>copy_svc.full_name</code> as key. On merge: adopt <code>service.timeout</code> if <code>existing.timeout is None</code>, raise <code>ValueError</code> if both non-None and unequal, then <code>existing.methods.update(service.methods)</code>.</li>
+<li>Update <code>add_to_server(server) -&gt; list[BoundService]</code>: call <code>self.setup()</code>, collect non-<code>None</code> results from <code>service.bind_to_server(server, self._middlewares, self._server_streaming_middlewares, default_timeout=self._timeout)</code>.</li>
+<li>Update <code>enable_server_reflection(server, bound_services=None, extra_service_names=())</code>: retain <code>from grpc_reflection.v1alpha import reflection</code>; gather <code>pb_full_name</code> from <code>bound_services</code> when given (else fallback to <code>svc.get_pb_full_name()</code> for services with methods), append <code>extra_service_names</code> and <code>reflection.SERVICE_NAME</code> deduplicated in order.</li>
+<li>Update <code>run_async(...)</code> to accept <code>config: ServerConfig | None = None</code> OR shortcut kwargs (using sentinel <code>_UNSET</code> to detect conflict when <code>config</code> is also passed; defaulting <code>host</code>/<code>port</code> to <code>"127.0.0.1"</code>/<code>50051</code> when <code>server is None</code>, and to <code>None</code>/<code>None</code> when <code>server is not None</code> and omitted), then run <code>await ServerRunner(self, resolved_config, server=server).serve()</code>.</li>
+<li>Update <code>run(...)</code> to call <code>asyncio.run(self.run_async(...))</code>.</li>
+<li>
+<p>In <code>fast_grpc/__init__.py</code>: re-export <code>BoundService</code>, <code>HealthManager</code>, <code>ServerConfig</code>, <code>ServerRunner</code>.</p>
+</li>
+<li>
+<p>[ ] <strong>Step 4: Run tests and mypy to verify pass</strong></p>
+</li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_app.py -v &amp;&amp; poetry run mypy fast_grpc/app.py fast_grpc/__init__.py</code>
+Expected: PASS</p>
+<ul>
+<li>[ ] <strong>Step 5: Commit</strong></li>
+</ul>
+<pre><code class="language-bash">git add fast_grpc/app.py fast_grpc/__init__.py tests/test_app.py
+git commit -m &quot;refactor(app): make FastGRPC declarative, stateless, and delegate serving to ServerRunner&quot;
+</code></pre>
+<hr />
+<h3 id="task-7-real-end-to-end-integration-test-suite-teststest_e2epy-full-verification">Task 7: Real End-to-End Integration Test Suite (<code>tests/test_e2e.py</code>) &amp; Full Verification</h3>
+<p><strong>Files:</strong>
+- Create: <code>tests/test_e2e.py</code>
+- Modify: <code>tests/test_production_features.py</code> (keep focused on real config/integration behavior)</p>
+<p><strong>Interfaces:</strong>
+- Consumes: <code>FastGRPC</code>, <code>Service</code>, <code>ServerConfig</code>, <code>ServerRunner</code>, <code>HealthManager</code>, <code>ServiceContext</code> from <code>fast_grpc</code>; real <code>grpc.aio</code>, <code>grpc_health.v1</code>, <code>grpc_reflection.v1alpha</code>
+- Produces: Comprehensive real-network E2E test suite verifying every Stage 1 guarantee end-to-end</p>
+<ul>
+<li>[ ] <strong>Step 1: Write <code>tests/test_e2e.py</code> covering all 7 E2E scenarios from Spec Section 6.1</strong></li>
+</ul>
+<p>Use a fixture that works inside <code>monkeypatch.chdir(tmp_path)</code> (so <code>protoc_compile</code>'s <code>-I.</code> writes strictly inside <code>tmp_path</code>, leaving the repo root spotless), gives each test a unique <code>.proto</code> filename/package (e.g. <code>f"{request.node.name}.proto"</code>) to avoid <code>google.protobuf.descriptor_pool.Default()</code> duplicate-file collisions across tests in the same process, and starts real <code>ServerRunner(..., ServerConfig(host="127.0.0.1", port=0, ...))</code> on OS-assigned ephemeral ports:
+1. <code>test_e2e_all_four_rpc_modes_and_metadata</code>: real Unary-Unary, Unary-Stream, Stream-Unary, Stream-Stream + duplicate header &amp; <code>trace-bin</code> binary metadata round-trip verified via <code>ServiceContext.get_metadata()</code> and <code>metadata_all</code>.
+2. <code>test_e2e_unary_timeout_cancels_slow_handler</code>: <code>await asyncio.sleep(2.0)</code> with <code>@app.unary_unary(timeout=0.1)</code> → client gets <code>grpc.aio.AioRpcError</code> with <code>code() == grpc.StatusCode.DEADLINE_EXCEEDED</code> in <code>&lt; 0.6s</code>.
+3. <code>test_e2e_streaming_timeout_runs_generator_finally</code>: <code>unary_stream(timeout=0.15)</code> yields <code>"item-0"</code> then sleeps <code>2.0s</code> → client receives <code>"item-0"</code> then <code>DEADLINE_EXCEEDED</code>, and generator's <code>finally</code> sets an <code>asyncio.Event</code> (<code>aclose()</code> verified through real <code>ServerStreamingErrorMiddleware</code>).
+4. <code>test_e2e_stream_unary_timeout_and_service_level_timeout_and_client_deadline</code>:
+   - <code>stream_unary(timeout=0.1)</code> sleeping inside endpoint → <code>DEADLINE_EXCEEDED</code>.
+   - <code>Service("SlowSvc", proto=..., timeout=0.1)</code> registered via <code>app.add_service()</code> → <code>DEADLINE_EXCEEDED</code> (proves <code>copy()</code> preserved <code>timeout</code>).
+   - Client calling <code>stub.SlowCall(req, timeout=0.1)</code> on a <code>timeout=5.0</code> method → <code>DEADLINE_EXCEEDED</code>.
+5. <code>test_e2e_health_check_and_graceful_drain</code>: real <code>health_pb2_grpc.HealthStub</code> checks <code>""</code> and <code>pb_full_name</code> → both <code>SERVING</code>; <code>await runner.health.set_not_serving("")</code> → <code>NOT_SERVING</code>; during <code>stop()</code> with <code>graceful_drain_delay=0.15</code>, concurrent <code>HealthStub.Check("")</code> observes <code>NOT_SERVING</code> before server finishes stopping.
+6. <code>test_e2e_reflection_lists_services_and_health</code>: real <code>grpc_reflection.v1alpha.reflection_pb2_grpc.ServerReflectionStub</code> <code>list_services</code> response includes both mounted <code>pb_full_name</code> and <code>grpc.health.v1.Health</code>.
+7. <code>test_e2e_lifespan_and_multi_server_reuse</code>: verifies <code>lifespan</code> populates <code>app.state.value</code> before serving and tears down after stop; mounts the exact same <code>FastGRPC</code> app concurrently on two <code>ServerRunner</code> instances on two different ephemeral ports and verifies RPCs succeed against both.
+8. <code>test_e2e_port_collision_raises_runtime_error</code>: starts runner 1 on <code>127.0.0.1:0</code>, then starts runner 2 on <code>127.0.0.1:&lt;runner1.bound_port&gt;</code> → raises <code>RuntimeError</code>.
+9. <code>test_e2e_tls_and_mtls_handshake</code>: generates self-signed CA + localhost server/client certs via <code>openssl</code> in <code>tmp_path</code> (skipping cleanly only if <code>openssl</code> binary is absent), verifies real <code>grpc.aio.secure_channel</code> TLS and mTLS RPC calls succeed and unauthenticated client is rejected under mTLS.</p>
+<ul>
+<li>[ ] <strong>Step 2: Run E2E tests</strong></li>
+</ul>
+<p>Run: <code>poetry run pytest tests/test_e2e.py -v</code>
+Expected: All 9 E2E tests PASS (no stray files left in repo root)</p>
+<ul>
+<li>[ ] <strong>Step 3: Run full test suite, formatting, lint, and type checks</strong></li>
+</ul>
+<p>Run:</p>
+<pre><code class="language-bash">poetry run ruff check fast_grpc examples
+poetry run ruff format --check fast_grpc examples
+poetry run mypy fast_grpc
+poetry run pytest tests -v
+git status --short
+</code></pre>
+<p>Expected: All lint, format, mypy, and pytest checks PASS; no stray <code>.proto</code> / <code>*_pb2.py</code> files in working tree.</p>
+<ul>
+<li>[ ] <strong>Step 4: Commit</strong></li>
+</ul>
+<pre><code class="language-bash">git add tests/test_e2e.py tests/test_production_features.py
+git commit -m &quot;test: add real grpc.aio end-to-end integration test suite for Stage 1&quot;
+</code></pre>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": [], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

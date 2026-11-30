@@ -1,0 +1,2221 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Fast to Code gRPC in Python">
+      
+      
+      
+        <link rel="canonical" href="https://taogeYT.github.io/fast-grpc/superpowers/specs/2026-11-29-stage1-runtime-reliability-design/">
+      
+      
+        <link rel="prev" href="../2026-05-11-production-readiness-design/">
+      
+      
+        <link rel="next" href="../2026-11-29-stage2-schema-and-runtime-decoupling-design/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Stage 1 Design: Runtime Reliability & Core Foundation Hardening - FastGRPC</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#stage-1-design-runtime-reliability-core-foundation-hardening" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="FastGRPC" class="md-header__button md-logo" aria-label="FastGRPC" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            FastGRPC
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Stage 1 Design: Runtime Reliability &amp; Core Foundation Hardening
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/taogeYT/fast-grpc" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    taogeYT/fast-grpc
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="FastGRPC" class="md-nav__button md-logo" aria-label="FastGRPC" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    FastGRPC
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/taogeYT/fast-grpc" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    taogeYT/fast-grpc
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Superpowers
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Superpowers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_1" id="__nav_2_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plans
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Plans
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/2026-05-11-production-readiness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Production Readiness Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/2026-11-29-stage1-runtime-reliability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 1: Runtime Reliability &amp; Core Foundation Hardening Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/2026-11-29-stage2-schema-and-runtime-decoupling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 2: Build/Runtime Decoupling &amp; Schema Evolution Engine Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/2026-11-30-stage3-middleware-errors-observability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 3: Unified Middleware, Customizable Exception Mapping, &amp; Standard Observability Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/2026-11-30-stage4-client-generator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 4: Production-Grade Python gRPC Client &amp; Self-Contained Code Generator Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specs
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Specs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-05-11-production-readiness-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Production Readiness Design
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 1 Design: Runtime Reliability &amp; Core Foundation Hardening
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 1 Design: Runtime Reliability &amp; Core Foundation Hardening
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-intent-why" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Intent &amp; Why
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Intent &amp; Why">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#overall-4-stage-roadmap-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overall 4-Stage Roadmap Context
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-goals-non-goals-and-anti-goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Goals, Non-Goals, and Anti-Goals
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Goals, Non-Goals, and Anti-Goals">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Goals
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#non-goals-deferred-to-stages-24" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Non-Goals (Deferred to Stages 2–4)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#anti-goals-what-would-make-this-a-failure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Anti-Goals (What Would Make This a Failure)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-constraints-breaking-changes-policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Constraints &amp; Breaking Changes Policy
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Constraints &amp; Breaking Changes Policy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#dependency-version-baseline-our-call-confirmed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependency &amp; Version Baseline (Our Call, Confirmed)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#intentional-10-breaking-changes-in-stage-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Intentional 1.0 Breaking Changes in Stage 1
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-approaches-considered" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Approaches Considered
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Approaches Considered">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#approach-1-in-place-hardening" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 1: In-Place Hardening
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#approach-2-three-layer-runtime-decoupling-selected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 2: Three-Layer Runtime Decoupling (Selected)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#approach-3-uvicorn-style-split-remove-apprun-force-external-cli-runner" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 3: Uvicorn-Style Split (Remove app.run(), Force External CLI Runner)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-detailed-architecture-design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Detailed Architecture Design
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Detailed Architecture Design">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-architecture-overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 Architecture Overview
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-module-1-fast_grpchealthpy-healthmanager" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 Module 1: fast_grpc/health.py (HealthManager)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5.2 Module 1: fast_grpc/health.py (HealthManager)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#public-interface" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Public Interface
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#behavioral-requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Behavioral Requirements
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-module-2-fast_grpcserverpy-serverconfig-serverrunner" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 Module 2: fast_grpc/server.py (ServerConfig &amp; ServerRunner)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5.3 Module 2: fast_grpc/server.py (ServerConfig &amp; ServerRunner)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#serverconfig-dataclass" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ServerConfig (@dataclass)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#serverconfig-validation-__post_init__" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ServerConfig Validation (__post_init__)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#external-server-handling-our-call-confirmed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        External server Handling (Our Call, Confirmed)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#serverrunner-lifecycle-shutdown-sequence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ServerRunner Lifecycle &amp; Shutdown Sequence
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#54-module-3-fast_grpcapppy-fastgrpc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.4 Module 3: fast_grpc/app.py (FastGRPC)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5.4 Module 3: fast_grpc/app.py (FastGRPC)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#55-module-4-fast_grpcservicepy-basemethod-baseservice-boundservice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.5 Module 4: fast_grpc/service.py (BaseMethod, BaseService, BoundService)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5.5 Module 4: fast_grpc/service.py (BaseMethod, BaseService, BoundService)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#boundservice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BoundService
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#baseservice-service-pb2service" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BaseService, Service, Pb2Service
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#basemethod-real-timeout-enforcement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BaseMethod &amp; Real Timeout Enforcement
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#56-module-5-fast_grpccontextpy-servicecontext" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.6 Module 5: fast_grpc/context.py (ServiceContext)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#57-module-6-targeted-hygiene-in-protopy-utilspy-pyprojecttoml-and-ci" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.7 Module 6: Targeted Hygiene in proto.py, utils.py, pyproject.toml, and CI
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-testing-strategy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Testing Strategy
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. Testing Strategy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61-real-end-to-end-integration-suite-teststest_e2epy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 Real End-to-End Integration Suite (tests/test_e2e.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62-unit-test-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 Unit Test Updates
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-whats-left-to-the-builder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. What's Left to the Builder
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-29-stage2-schema-and-runtime-decoupling-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 2 Design: Build/Runtime Decoupling &amp; Protobuf/Pydantic Schema Evolution Engine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-29-stage3-middleware-errors-observability-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 3 Design: Unified Middleware, Customizable Exception Mapping, &amp; Standard Observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-30-stage4-client-generator-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 4 Design: Production-Grade Python gRPC Client &amp; Self-Contained Code Generator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-intent-why" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Intent &amp; Why
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Intent &amp; Why">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#overall-4-stage-roadmap-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Overall 4-Stage Roadmap Context
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-goals-non-goals-and-anti-goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Goals, Non-Goals, and Anti-Goals
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Goals, Non-Goals, and Anti-Goals">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Goals
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#non-goals-deferred-to-stages-24" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Non-Goals (Deferred to Stages 2–4)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#anti-goals-what-would-make-this-a-failure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Anti-Goals (What Would Make This a Failure)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-constraints-breaking-changes-policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Constraints &amp; Breaking Changes Policy
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Constraints &amp; Breaking Changes Policy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#dependency-version-baseline-our-call-confirmed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependency &amp; Version Baseline (Our Call, Confirmed)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#intentional-10-breaking-changes-in-stage-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Intentional 1.0 Breaking Changes in Stage 1
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-approaches-considered" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Approaches Considered
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Approaches Considered">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#approach-1-in-place-hardening" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 1: In-Place Hardening
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#approach-2-three-layer-runtime-decoupling-selected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 2: Three-Layer Runtime Decoupling (Selected)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#approach-3-uvicorn-style-split-remove-apprun-force-external-cli-runner" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 3: Uvicorn-Style Split (Remove app.run(), Force External CLI Runner)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-detailed-architecture-design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Detailed Architecture Design
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Detailed Architecture Design">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-architecture-overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 Architecture Overview
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-module-1-fast_grpchealthpy-healthmanager" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 Module 1: fast_grpc/health.py (HealthManager)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5.2 Module 1: fast_grpc/health.py (HealthManager)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#public-interface" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Public Interface
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#behavioral-requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Behavioral Requirements
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-module-2-fast_grpcserverpy-serverconfig-serverrunner" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 Module 2: fast_grpc/server.py (ServerConfig &amp; ServerRunner)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5.3 Module 2: fast_grpc/server.py (ServerConfig &amp; ServerRunner)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#serverconfig-dataclass" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ServerConfig (@dataclass)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#serverconfig-validation-__post_init__" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ServerConfig Validation (__post_init__)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#external-server-handling-our-call-confirmed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        External server Handling (Our Call, Confirmed)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#serverrunner-lifecycle-shutdown-sequence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ServerRunner Lifecycle &amp; Shutdown Sequence
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#54-module-3-fast_grpcapppy-fastgrpc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.4 Module 3: fast_grpc/app.py (FastGRPC)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5.4 Module 3: fast_grpc/app.py (FastGRPC)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#55-module-4-fast_grpcservicepy-basemethod-baseservice-boundservice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.5 Module 4: fast_grpc/service.py (BaseMethod, BaseService, BoundService)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5.5 Module 4: fast_grpc/service.py (BaseMethod, BaseService, BoundService)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#boundservice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BoundService
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#baseservice-service-pb2service" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BaseService, Service, Pb2Service
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#basemethod-real-timeout-enforcement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BaseMethod &amp; Real Timeout Enforcement
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#56-module-5-fast_grpccontextpy-servicecontext" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.6 Module 5: fast_grpc/context.py (ServiceContext)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#57-module-6-targeted-hygiene-in-protopy-utilspy-pyprojecttoml-and-ci" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.7 Module 6: Targeted Hygiene in proto.py, utils.py, pyproject.toml, and CI
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-testing-strategy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Testing Strategy
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. Testing Strategy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61-real-end-to-end-integration-suite-teststest_e2epy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 Real End-to-End Integration Suite (tests/test_e2e.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62-unit-test-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 Unit Test Updates
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-whats-left-to-the-builder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. What's Left to the Builder
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="stage-1-design-runtime-reliability-core-foundation-hardening">Stage 1 Design: Runtime Reliability &amp; Core Foundation Hardening</h1>
+<p>Date: 2026-11-29
+Status: Approved
+Target Release Line: FastGRPC 1.0 (Stage 1 of 4)</p>
+<h2 id="1-intent-why">1. Intent &amp; Why</h2>
+<p>FastGRPC <code>0.3.4</code> validates the FastAPI-style gRPC developer experience, but an architectural audit revealed critical reliability gaps that prevent production adoption:</p>
+<ul>
+<li><strong>Health checking crashes at runtime</strong>: <code>FastGRPC.run_async()</code> instantiates the generated stub base class <code>health_pb2_grpc.HealthServicer()</code> (which has no <code>.set()</code> method and returns <code>UNIMPLEMENTED</code>), omits the overall <code>""</code> status required by Kubernetes gRPC probes, and never flips to <code>NOT_SERVING</code> on shutdown.</li>
+<li><strong>Server-side timeout does not enforce execution time</strong>: <code>UnaryUnaryMethod.__call__</code> only checks <code>elapsed_time</code> <em>before</em> awaiting the endpoint and never cancels slow handlers; <code>UnaryStreamMethod.__call__</code> cannot time out a stalled async generator; <code>Service.copy()</code> drops <code>self.timeout</code> when registering services via <code>add_service()</code>; <code>BaseService</code> decorators lack a <code>timeout</code> parameter.</li>
+<li><strong>Monolithic <code>FastGRPC</code> &amp; leaky mutable state</strong>: <code>FastGRPC</code> combines declarative routing, proto generation, TLS/port binding, reflection, health checking, and signal handling. <code>Service</code> stores a single mutable <code>grpc_servicer</code> slot, <code>add_to_server()</code> mutates <code>method.timeout</code> in place, <code>add_service()</code> mutates the caller's <code>service.proto</code>, <code>ProtoBuilder.__init__</code> mutates the global <code>PYTHON_TO_PROTOBUF_TYPES</code> dict, and startup re-imports compiled <code>pb2</code> modules up to 3 times.</li>
+<li><strong>Fragile lifecycle &amp; private API coupling</strong>: <code>run()</code> uses deprecated <code>asyncio.get_event_loop()</code>, ignores <code>add_insecure_port</code>/<code>add_secure_port</code> returning <code>0</code> on bind failure, has no <code>lifespan</code> hook or gRPC server options, and relies on private internals (<code>_concrete_class</code>, <code>pydantic._internal._typing_extra</code>, <code>grpc.aio._typing</code>).</li>
+<li><strong>Over-mocked tests</strong>: Existing tests mock out <code>grpc_health</code>, <code>grpc.aio.Server</code>, and <code>elapsed_time</code>, letting all of the above reach <code>main</code> with a green test suite.</li>
+</ul>
+<p>This document specifies <strong>Stage 1</strong> of the 4-stage roadmap toward a production-grade <code>1.0</code> framework: hardening runtime reliability, separating runtime responsibilities cleanly, removing private API dependencies, and establishing real end-to-end integration tests.</p>
+<h3 id="overall-4-stage-roadmap-context">Overall 4-Stage Roadmap Context</h3>
+<ol>
+<li><strong>Stage 1 (This Spec)</strong>: Runtime reliability, server lifecycle decoupling, real timeout/health/TLS/lifespan, private API removal, real E2E tests.</li>
+<li><strong>Stage 2 (Next)</strong>: Build-time vs runtime decoupling (CLI / pure runtime loading), Protobuf schema evolution (explicit field numbers, <code>optional</code>, <code>X | None</code>, recursive models), and serialization symmetry (<code>datetime</code>/<code>UUID</code>/<code>bytes</code>).</li>
+<li><strong>Stage 3</strong>: Middleware &amp; <code>grpc.aio.ServerInterceptor</code> unification, customizable exception-to-StatusCode mapping, service-level middleware, migration from <code>logzero</code> to stdlib <code>logging</code> with opt-in redacted access logs.</li>
+<li><strong>Stage 4</strong>: <code>ClientBuilder</code> overhaul (reusable channels, all 4 streaming modes, enum value &amp; nested message fixes).</li>
+</ol>
+<hr />
+<h2 id="2-goals-non-goals-and-anti-goals">2. Goals, Non-Goals, and Anti-Goals</h2>
+<h3 id="goals">Goals</h3>
+<ol>
+<li><strong>Three-layer runtime separation</strong>: Split declarative app definition (<code>FastGRPC</code>), server transport &amp; lifecycle (<code>ServerConfig</code> / <code>ServerRunner</code> + <code>HealthManager</code>), and stateless service/method execution (<code>Service</code> / <code>BoundService</code> / <code>BaseMethod</code>).</li>
+<li><strong>Production-grade server lifecycle</strong>:</li>
+<li>Working async gRPC Health Checking (<code>grpc_health.v1.health.aio.HealthServicer</code>), overall <code>""</code> + per-service status, programmatic status control, and K8s-safe graceful drain (<code>NOT_SERVING</code> → optional drain delay → <code>server.stop(graceful_timeout)</code>).</li>
+<li>FastAPI-style <code>lifespan</code> async context manager for startup/shutdown resource management.</li>
+<li>Server reflection via upstream <code>grpc_reflection.v1alpha</code> (automatically using its async servicer on <code>grpc.aio.Server</code>) and including <code>grpc.health.v1.Health</code> when health checking is enabled.</li>
+<li>First-class gRPC server tuning (<code>options</code>, <code>interceptors</code>, <code>maximum_concurrent_rpcs</code>, <code>compression</code>), strict port-bind failure detection (<code>0</code> → <code>RuntimeError</code>), and <code>asyncio.run()</code>.</li>
+<li><strong>Real, cancellable deadline enforcement</strong>: Enforce <code>min(server_timeout, client_deadline)</code> across all 4 RPC modes using <code>asyncio.wait_for</code>, with proper async generator <code>aclose()</code> cleanup on timeout/cancellation, non-mutating <code>method &gt; service &gt; app</code> timeout resolution, and <code>Service.copy()</code> preservation.</li>
+<li><strong>Zero global mutation &amp; zero private third-party APIs</strong>: Isolate <code>ProtoBuilder</code> type mappings, keep <code>Service</code> and <code>BaseMethod</code> stateless across bindings, remove <code>_concrete_class</code> and <code>pydantic._internal._typing_extra</code>, switch <code>ServiceContext</code> to <code>time.monotonic()</code> and fix metadata caching / multi-value access.</li>
+<li><strong>Real E2E test suite &amp; CI hygiene</strong>: Verify real <code>grpc.aio.server()</code> + real gRPC client behavior across all Stage 1 features, and enforce lint (<code>ruff</code>), type checking (<code>mypy</code>), and tests across Python <code>3.10–3.12</code> in CI.</li>
+</ol>
+<h3 id="non-goals-deferred-to-stages-24">Non-Goals (Deferred to Stages 2–4)</h3>
+<ul>
+<li>Eliminating runtime <code>protoc_compile</code> or adding a build-time CLI (Stage 2).</li>
+<li>Explicit Protobuf field numbering, recursive Pydantic models, <code>X | None</code> union support, <code>datetime</code>/<code>UUID</code>/<code>bytes</code> <code>ParseDict</code> fixes, or <code>ClientBuilder</code> fixes (Stages 2 &amp; 4).</li>
+<li>Redesigning unary/streaming middleware pipelines, replacing <code>ServerErrorMiddleware</code> exception mapping, or migrating off <code>logzero</code> (Stage 3).</li>
+<li>Adding synchronous (<code>def</code>) endpoint support or FastAPI-style <code>Depends()</code> dependency injection (FastGRPC remains pure async in Stage 1).</li>
+</ul>
+<h3 id="anti-goals-what-would-make-this-a-failure">Anti-Goals (What Would Make This a Failure)</h3>
+<ul>
+<li>Keeping mock-only tests for health check, timeout, TLS, or graceful shutdown that hide real <code>grpc.aio</code> failures.</li>
+<li>Mutating caller-owned <code>Service</code> or <code>BaseMethod</code> objects during <code>add_service()</code> or <code>add_to_server()</code>, preventing safe reuse across servers/tests.</li>
+<li>Introducing breaking changes to common user ergonomics (<code>@app.unary_unary()</code>, <code>app.add_service()</code>, <code>app.run()</code>) without clear benefit.</li>
+<li>Silently swallowing port bind failures, negative timeouts, or synchronous endpoint registrations until runtime traffic arrives.</li>
+</ul>
+<hr />
+<h2 id="3-constraints-breaking-changes-policy">3. Constraints &amp; Breaking Changes Policy</h2>
+<p>The user approved <strong>Strategy A: disciplined breaking cleanup toward <code>1.0</code></strong>.</p>
+<h3 id="dependency-version-baseline-our-call-confirmed">Dependency &amp; Version Baseline (Our Call, Confirmed)</h3>
+<ul>
+<li><strong>Python</strong>: <code>&gt;=3.10</code> (drops EOL Python 3.9; enables stdlib <code>typing.get_args</code>/<code>get_origin</code> and <code>X | Y</code> annotations).</li>
+<li><strong><code>grpcio</code>, <code>grpcio-tools</code>, <code>grpcio-reflection</code>, <code>grpcio-health-checking</code></strong>: <code>&gt;=1.60.0</code>.</li>
+<li><strong><code>grpcio-health-checking</code></strong>: Promoted from optional extra <code>[health]</code> to a core dependency (consistent with <code>grpcio-reflection</code>, tiny footprint, zero extra transitive deps; <code>health_check=True</code> works out of the box).</li>
+<li><strong><code>protobuf</code></strong>: <code>&gt;=4.21.1</code> (already guarantees <code>google.protobuf.message_factory.GetMessageClass</code>).</li>
+</ul>
+<h3 id="intentional-10-breaking-changes-in-stage-1">Intentional 1.0 Breaking Changes in Stage 1</h3>
+<ol>
+<li>Minimum Python raised to <code>3.10+</code> and <code>grpcio</code> family to <code>&gt;=1.60.0</code>.</li>
+<li><code>Service.grpc_servicer</code> mutable attribute removed; <code>Service.add_to_server()</code> / <code>FastGRPC.add_to_server()</code> return <code>BoundService</code> / <code>list[BoundService]</code> and can be called multiple times for different server instances.</li>
+<li>Registering non-async endpoints (<code>def</code> on unary methods, coroutine functions on streaming methods) or non-positive timeouts (<code>&lt;= 0</code>) now raises <code>TypeError</code> / <code>ValueError</code> immediately at registration/construction time.</li>
+<li><code>app.run()</code> / <code>ServerRunner</code> raises <code>RuntimeError</code> if <code>add_insecure_port</code> / <code>add_secure_port</code> returns <code>0</code>.</li>
+<li>Removed unused, broken helper <code>fast_grpc.utils.await_sync_function</code>.</li>
+<li><code>ServiceContext</code> resolves protobuf classes via <code>google.protobuf.message_factory.GetMessageClass</code> (no longer reads private <code>_concrete_class</code>).</li>
+</ol>
+<blockquote>
+<p><strong>Note on Reflection (Our Call)</strong>: Upstream Python <code>grpcio-reflection</code> (even on latest releases) only ships <code>grpc_reflection.v1alpha</code> (there is no <code>grpc_reflection.v1</code> module in the upstream Python package), and its <code>enable_server_reflection()</code> already detects <code>grpc.aio.Server</code> to mount <code>aio.ReflectionServicer</code>. FastGRPC therefore retains <code>grpc_reflection.v1alpha</code> rather than vendoring custom <code>v1</code> protos and a bespoke reflection servicer.</p>
+</blockquote>
+<hr />
+<h2 id="4-approaches-considered">4. Approaches Considered</h2>
+<h3 id="approach-1-in-place-hardening">Approach 1: In-Place Hardening</h3>
+<p>Keep all existing modules (<code>app.py</code>, <code>service.py</code>, <code>context.py</code>, <code>utils.py</code>) unchanged in structure and fix each bug in place.
+- <strong>Trade-offs</strong>: Minimal diff initially, but leaves <code>FastGRPC</code> as a god object mixing routing, compilation, transport/TLS, health, and signals. Stages 2 and 3 would immediately have to refactor <code>app.py</code> and <code>service.py</code> again.</p>
+<h3 id="approach-2-three-layer-runtime-decoupling-selected">Approach 2: Three-Layer Runtime Decoupling (Selected)</h3>
+<p>Separate runtime responsibilities into:
+1. <code>FastGRPC</code> (<code>app.py</code>): Declarative app &amp; service assembly, <code>lifespan</code>, stateless binding.
+2. <code>ServerConfig</code> &amp; <code>ServerRunner</code> (<code>server.py</code>) + <code>HealthManager</code> (<code>health.py</code>): Server construction, TLS, options, port binding, health, reflection, signal handling, and drain/shutdown orchestration.
+3. <code>Service</code> / <code>BoundService</code> / <code>BaseMethod</code> (<code>service.py</code>) + <code>ServiceContext</code> (<code>context.py</code>): Shared routing declarations, immutable timeout resolution, real <code>asyncio.wait_for</code> cancellation, clean protobuf/monotonic/metadata context.
+- <strong>Trade-offs</strong>: Adds two focused internal modules (<code>server.py</code>, <code>health.py</code>) and raises the dependency floor to Python <code>3.10+</code> / <code>grpcio &gt;=1.60.0</code>, while keeping <code>app.run()</code> concise and giving Stages 2–4 clean extension boundaries without rework.</p>
+<h3 id="approach-3-uvicorn-style-split-remove-apprun-force-external-cli-runner">Approach 3: Uvicorn-Style Split (Remove <code>app.run()</code>, Force External CLI Runner)</h3>
+<p>Strip <code>app.run()</code> completely and require a standalone CLI process runner from Stage 1, pulling Stage 2 CLI work forward.
+- <strong>Trade-offs</strong>: Scope explodes across stages and sacrifices simple single-script <code>app.run()</code> ergonomics. Approach 2 keeps the door open to wrap <code>ServerRunner</code> with a CLI later at near-zero cost.</p>
+<p><strong>Why Approach 2 won</strong>: It resolves every Stage 1 production reliability defect while establishing clean architectural seams for Stages 2 and 3, without breaking FastGRPC's lightweight developer ergonomics.</p>
+<hr />
+<h2 id="5-detailed-architecture-design">5. Detailed Architecture Design</h2>
+<h3 id="51-architecture-overview">5.1 Architecture Overview</h3>
+<pre><code class="language-text">User Code
+  │
+  ├── FastGRPC(name, proto, timeout, lifespan, ...)      [fast_grpc/app.py]
+  │     ├── delegates decorators → self.service
+  │     ├── add_service(svc)  (non-mutating copy &amp; merge)
+  │     ├── add_to_server(server) → list[BoundService]   (stateless, reusable)
+  │     └── run() / run_async()  (convenience facade → ServerRunner)
+  │
+  ├── ServerRunner(app, config, server=None)             [fast_grpc/server.py]
+  │     ├── ServerConfig (host, port, TLS, options, interceptors, health, reflection, graceful drain)
+  │     ├── HealthManager                                [fast_grpc/health.py]
+  │     └── Lifecycle: lifespan → bind → health → reflection → port check → start → SERVING
+  │                    → signal → NOT_SERVING → drain → server.stop → cleanup → lifespan exit
+  │
+  └── Service / Pb2Service / BaseMethod / ServiceContext [fast_grpc/service.py, context.py]
+        ├── BoundService (immutable runtime binding record, caches pb2/pb_full_name)
+        ├── Effective timeout resolved per binding (method &gt; service &gt; app, never mutates method)
+        ├── Real deadline enforcement: min(server_timeout, client_deadline) + asyncio.wait_for + aclose()
+        └── ServiceContext: GetMessageClass, time.monotonic(), fixed metadata cache + multi-value API
+</code></pre>
+<hr />
+<h3 id="52-module-1-fast_grpchealthpy-healthmanager">5.2 Module 1: <code>fast_grpc/health.py</code> (<code>HealthManager</code>)</h3>
+<p>Manages standard gRPC Health Checking (<code>grpc.health.v1.Health</code>) for <code>grpc.aio.Server</code>.</p>
+<h4 id="public-interface">Public Interface</h4>
+<pre><code class="language-python">class HealthManager:
+    SERVICE_NAME: str  # grpc_health.v1.health.SERVICE_NAME (&quot;grpc.health.v1.Health&quot;)
+
+    def __init__(self) -&gt; None: ...
+
+    def register_to_server(
+        self,
+        server: grpc.aio.Server,
+        service_names: Sequence[str] = (),
+    ) -&gt; None:
+        &quot;&quot;&quot;Mount aio.HealthServicer onto server and track overall '' + service_names.&quot;&quot;&quot;
+
+    async def mark_all_not_serving(self) -&gt; None:
+        &quot;&quot;&quot;Mark '' and all registered service names as NOT_SERVING (overrides aio.HealthServicer's default '' -&gt; SERVING).&quot;&quot;&quot;
+
+    async def mark_all_serving(self) -&gt; None:
+        &quot;&quot;&quot;Mark '' and all registered service names as SERVING.&quot;&quot;&quot;
+
+    async def set_status(
+        self,
+        service: str,
+        status: health_pb2.HealthCheckResponse.ServingStatus,
+    ) -&gt; None:
+        &quot;&quot;&quot;Set explicit serving status for a specific service (or '' for overall).&quot;&quot;&quot;
+
+    async def set_serving(self, service: str = &quot;&quot;) -&gt; None: ...
+    async def set_not_serving(self, service: str = &quot;&quot;) -&gt; None: ...
+
+    async def enter_graceful_shutdown(self) -&gt; None:
+        &quot;&quot;&quot;Atomically transition '' and all services to NOT_SERVING and lock against SERVING.&quot;&quot;&quot;
+</code></pre>
+<h4 id="behavioral-requirements">Behavioral Requirements</h4>
+<ul>
+<li>Backed by <code>grpc_health.v1.health.aio.HealthServicer()</code> (native async implementation for <code>grpc.aio.Server</code>, supporting both <code>Check</code> and streaming <code>Watch</code>).</li>
+<li>Tracks <code>""</code> (overall server status required by K8s gRPC probes) plus every mounted service's protobuf <code>full_name</code> (deduplicated).</li>
+<li>Before <code>server.start()</code> completes, <code>ServerRunner.start()</code> calls <code>await self.health.mark_all_not_serving()</code> (overriding <code>aio.HealthServicer.__init__</code>'s default <code>"" -&gt; SERVING</code>) so readiness probes never observe <code>SERVING</code> before startup finishes, then calls <code>await self.health.mark_all_serving()</code> immediately after <code>await self.server.start()</code>.</li>
+<li>Calling <code>enter_graceful_shutdown()</code> delegates to <code>await self._servicer.enter_graceful_shutdown()</code>, marking <code>""</code> and all tracked services <code>NOT_SERVING</code> permanently for the shutdown sequence.</li>
+<li>Calling <code>enter_graceful_shutdown()</code> multiple times is safe and idempotent.</li>
+</ul>
+<hr />
+<h3 id="53-module-2-fast_grpcserverpy-serverconfig-serverrunner">5.3 Module 2: <code>fast_grpc/server.py</code> (<code>ServerConfig</code> &amp; <code>ServerRunner</code>)</h3>
+<p>Owns gRPC server instantiation, network binding, TLS/mTLS, reflection, health integration, signal handling, and <code>lifespan</code> orchestration.</p>
+<h4 id="serverconfig-dataclass"><code>ServerConfig</code> (<code>@dataclass</code>)</h4>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>host</code></td>
+<td><code>str \| None</code></td>
+<td><code>"127.0.0.1"</code></td>
+<td>Set <code>None</code> when passing a pre-bound external <code>server</code></td>
+</tr>
+<tr>
+<td><code>port</code></td>
+<td><code>int \| None</code></td>
+<td><code>50051</code></td>
+<td><code>0</code> requests an OS-assigned ephemeral port; <code>None</code> skips binding when external <code>server</code> is provided</td>
+</tr>
+<tr>
+<td><code>ssl_certificate_chain</code></td>
+<td><code>str \| Path \| None</code></td>
+<td><code>None</code></td>
+<td>PEM certificate chain file path</td>
+</tr>
+<tr>
+<td><code>ssl_private_key</code></td>
+<td><code>str \| Path \| None</code></td>
+<td><code>None</code></td>
+<td>PEM private key file path</td>
+</tr>
+<tr>
+<td><code>ca_certificate</code></td>
+<td><code>str \| Path \| None</code></td>
+<td><code>None</code></td>
+<td>CA root PEM; enables mTLS (<code>require_client_auth=True</code>)</td>
+</tr>
+<tr>
+<td><code>reflection_enable</code></td>
+<td><code>bool</code></td>
+<td><code>True</code></td>
+<td>Uses upstream <code>grpc_reflection.v1alpha.reflection</code></td>
+</tr>
+<tr>
+<td><code>health_check</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+<td>Enables <code>HealthManager</code></td>
+</tr>
+<tr>
+<td><code>health_manager</code></td>
+<td><code>HealthManager \| None</code></td>
+<td><code>None</code></td>
+<td>Optional user-supplied instance; providing it automatically enables health checking</td>
+</tr>
+<tr>
+<td><code>graceful_timeout</code></td>
+<td><code>float \| None</code></td>
+<td><code>None</code></td>
+<td>Passed to <code>server.stop(graceful_timeout)</code>; <code>None</code> stops immediately</td>
+</tr>
+<tr>
+<td><code>graceful_drain_delay</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Seconds to wait after marking health <code>NOT_SERVING</code> before <code>server.stop()</code> (for K8s EndpointSlice propagation)</td>
+</tr>
+<tr>
+<td><code>options</code></td>
+<td><code>Sequence[tuple[str, Any]] \| None</code></td>
+<td><code>None</code></td>
+<td>gRPC channel/server options (e.g., <code>grpc.max_receive_message_length</code>, keepalive)</td>
+</tr>
+<tr>
+<td><code>interceptors</code></td>
+<td><code>Sequence[grpc.aio.ServerInterceptor] \| None</code></td>
+<td><code>None</code></td>
+<td>Native <code>grpc.aio</code> server interceptors</td>
+</tr>
+<tr>
+<td><code>maximum_concurrent_rpcs</code></td>
+<td><code>int \| None</code></td>
+<td><code>None</code></td>
+<td>Passed to <code>grpc.aio.server()</code></td>
+</tr>
+<tr>
+<td><code>compression</code></td>
+<td><code>grpc.Compression \| None</code></td>
+<td><code>None</code></td>
+<td>Passed to <code>grpc.aio.server()</code></td>
+</tr>
+</tbody>
+</table>
+<h4 id="serverconfig-validation-__post_init__"><code>ServerConfig</code> Validation (<code>__post_init__</code>)</h4>
+<ul>
+<li><code>bool(ssl_certificate_chain) != bool(ssl_private_key)</code> → <code>ValueError</code>.</li>
+<li><code>ca_certificate</code> set without TLS cert &amp; key → <code>ValueError</code>.</li>
+<li><code>graceful_timeout is not None and graceful_timeout &lt; 0</code> → <code>ValueError</code>.</li>
+<li><code>graceful_drain_delay &lt; 0</code> → <code>ValueError</code>.</li>
+<li><code>port is not None and not (0 &lt;= port &lt;= 65535)</code> → <code>ValueError</code>.</li>
+<li><code>maximum_concurrent_rpcs is not None and maximum_concurrent_rpcs &lt;= 0</code> → <code>ValueError</code>.</li>
+<li>If <code>health_manager is not None</code>: treat health checking as enabled (<code>self.health_check = True</code>).</li>
+</ul>
+<h4 id="external-server-handling-our-call-confirmed">External <code>server</code> Handling (Our Call, Confirmed)</h4>
+<ul>
+<li>When <code>server is None</code>:</li>
+<li><code>ServerRunner</code> creates <code>grpc.aio.server(interceptors=..., options=..., maximum_concurrent_rpcs=..., compression=...)</code>.</li>
+<li><code>host</code> and <code>port</code> must both be non-<code>None</code> (else <code>ValueError</code>).</li>
+<li>Binds <code>f"{host}:{port}"</code> via <code>add_secure_port</code> (if TLS configured) or <code>add_insecure_port</code>.</li>
+<li>When <code>server is not None</code>:</li>
+<li>If any server-construction-only option (<code>options</code>, <code>interceptors</code>, <code>maximum_concurrent_rpcs</code>, <code>compression</code>) is non-<code>None</code> in <code>ServerConfig</code>, raise <code>ValueError</code> (cannot retroactively apply them to an existing <code>grpc.aio.Server</code>).</li>
+<li>If <code>host is not None and port is not None</code>: binds <code>f"{host}:{port}"</code> (TLS or insecure).</li>
+<li>If <code>host is None and port is None</code>: assumes the caller already bound ports/UDS on <code>server</code> and skips port binding (<code>self.bound_port</code> remains <code>None</code>).</li>
+<li>If only one of <code>host</code>/<code>port</code> is <code>None</code>: raise <code>ValueError</code>.</li>
+<li>Whenever port binding executes: capture <code>bound_port = server.add_secure_port(...)</code> or <code>server.add_insecure_port(...)</code>. If <code>bound_port == 0</code>, raise <code>RuntimeError(f"Failed to bind gRPC server on {host}:{port}")</code>. Store <code>self.bound_port = bound_port</code> (useful when <code>port=0</code>!).</li>
+</ul>
+<h4 id="serverrunner-lifecycle-shutdown-sequence"><code>ServerRunner</code> Lifecycle &amp; Shutdown Sequence</h4>
+<p><code>ServerRunner(app: FastGRPC, config: ServerConfig | None = None, *, server: grpc.aio.Server | None = None)</code> exposes:
+- Attributes: <code>app</code>, <code>config</code>, <code>server</code>, <code>health: HealthManager | None</code>, <code>bound_services: list[BoundService]</code>, <code>bound_port: int | None</code>.
+- Async context manager (<code>__aenter__</code> → <code>await self.start(); return self</code>, <code>__aexit__</code> → <code>await self.stop()</code>), ideal for embedding and E2E testing.
+- <strong><code>async def start(self) -&gt; None</code></strong>:
+  1. Initialize <code>AsyncExitStack</code>. If <code>self.app.lifespan is not None</code>, enter <code>await stack.enter_async_context(self.app.lifespan(self.app))</code>.
+  2. Inside <code>try:</code> (on any failure, close <code>stack</code> before re-raising so <code>lifespan</code> cleans up):
+     a. Create or validate <code>grpc.aio.Server</code>.
+     b. Mount app services: <code>self.bound_services = self.app.add_to_server(self.server)</code>.
+     c. If <code>config.health_check</code>: initialize <code>self.health = config.health_manager or HealthManager()</code>, call <code>self.health.register_to_server(self.server, [bs.pb_full_name for bs in self.bound_services])</code>, and <code>await self.health.mark_all_not_serving()</code>.
+     d. If <code>config.reflection_enable</code>: call <code>self.app.enable_server_reflection(self.server, bound_services=self.bound_services, extra_service_names=(HealthManager.SERVICE_NAME,) if self.health else ())</code>.
+     e. Bind address (TLS/mTLS or insecure) and verify <code>bound_port != 0</code>.
+     f. <code>await self.server.start()</code>.
+     g. If <code>self.health</code>: <code>await self.health.mark_all_serving()</code>.
+     h. Log startup address (<code>host:bound_port</code> or external server).
+- <strong><code>async def stop(self) -&gt; None</code></strong> (idempotent):
+  1. Guard against repeated calls via a <code>_stopped</code> flag.
+  2. Inside <code>try:</code> / <code>finally:</code> (ensuring <code>lifespan</code> always exits):
+     a. If <code>self.health</code> and server was started: <code>await self.health.enter_graceful_shutdown()</code>.
+     b. If <code>self.health</code> and server was started and <code>config.graceful_drain_delay &gt; 0</code>: <code>await asyncio.sleep(config.graceful_drain_delay)</code>.
+     c. If server was started: <code>await self.server.stop(config.graceful_timeout)</code>.
+  3. In <code>finally:</code>: <code>await self._exit_stack.aclose()</code>.
+- <strong><code>async def serve(self) -&gt; None</code></strong>:
+  1. <code>await self.start()</code>.
+  2. Register <code>SIGTERM</code> and <code>SIGINT</code> signal handlers on <code>asyncio.get_running_loop()</code> setting an <code>asyncio.Event</code> (<code>stop_event</code>), catching <code>NotImplementedError</code> (Windows / non-main thread) with a warning.
+  3. Race <code>stop_event.wait()</code> against <code>self.server.wait_for_termination()</code> via <code>asyncio.wait(..., return_when=asyncio.FIRST_COMPLETED)</code>, cancelling and awaiting the remaining task cleanly.
+  4. In <code>finally:</code>: remove all registered signal handlers via <code>loop.remove_signal_handler(sig)</code> and call <code>await self.stop()</code>.</p>
+<hr />
+<h3 id="54-module-3-fast_grpcapppy-fastgrpc">5.4 Module 3: <code>fast_grpc/app.py</code> (<code>FastGRPC</code>)</h3>
+<p>Converges on declarative application configuration and stateless server mounting.</p>
+<h4 id="changes">Changes</h4>
+<ul>
+<li><code>__init__</code>:</li>
+<li>Adds <code>lifespan: Callable[[FastGRPC], AsyncContextManager[Any]] | None = None</code>.</li>
+<li>Validates <code>timeout</code>: if <code>timeout is not None and timeout &lt;= 0</code>: raise <code>ValueError("timeout must be positive")</code>.</li>
+<li>Sets <code>self.service = Service(name=name, proto=proto, timeout=None)</code> (global <code>self._timeout</code> serves as the fallback; keeping <code>self.service.timeout = None</code> avoids false conflicts when a user merges a <code>Service(name=..., timeout=...)</code> into the default service name).</li>
+<li>Fixes type annotation: <code>self._services: dict[str, BaseService] = {self.service.full_name: self.service}</code>.</li>
+<li>Adds <code>self.state = SimpleNamespace()</code> for <code>lifespan</code>-managed resources (e.g., DB pools, clients).</li>
+<li>Removes unused private import <code>from grpc.aio._typing import ChannelArgumentType</code>.</li>
+<li><strong>Route decorators</strong>: <code>unary_unary</code>, <code>unary_stream</code>, <code>stream_unary</code>, <code>stream_stream</code> delegate directly to <code>self.service.&lt;mode&gt;(...)</code> (single source of truth for parameters and typing).</li>
+<li><strong><code>add_service(self, service: BaseService) -&gt; None</code></strong>:</li>
+<li><strong>Does not mutate the input <code>service</code></strong>.</li>
+<li>When <code>isinstance(service, Service)</code> and <code>not service.proto</code>: computes <code>target_proto = self.service.proto</code> and builds the copy with <code>target_proto</code> (so <code>service.proto</code> on the caller's instance remains untouched).</li>
+<li>Copies via <code>service.copy()</code> (which now preserves <code>timeout</code>).</li>
+<li>Merging rules when <code>full_name</code> already exists in <code>self._services</code>:<ul>
+<li>If <code>existing.timeout is None and service.timeout is not None</code>: <code>existing.timeout = service.timeout</code>.</li>
+<li>If <code>existing.timeout is not None and service.timeout is not None and existing.timeout != service.timeout</code>: raise <code>ValueError</code> (explicit conflict rather than silent overwrite).</li>
+<li><code>existing.methods.update(service.methods)</code>.</li>
+</ul>
+</li>
+<li><strong><code>add_to_server(self, server: Server) -&gt; list[BoundService]</code></strong>:</li>
+<li>Calls <code>self.setup()</code>.</li>
+<li>Calls <code>service.bind_to_server(server, middlewares=self._middlewares, server_streaming_middlewares=self._server_streaming_middlewares, default_timeout=self._timeout)</code> for each service in <code>self._services.values()</code>, returning non-<code>None</code> <code>BoundService</code> records.</li>
+<li>Never mutates <code>method.timeout</code> or <code>service</code> state.</li>
+<li><strong><code>enable_server_reflection(self, server: Server, bound_services: Sequence[BoundService] | None = None, extra_service_names: Sequence[str] = ()) -&gt; None</code></strong>:</li>
+<li>Retains <code>from grpc_reflection.v1alpha import reflection</code> (upstream Python <code>grpcio-reflection</code> only provides <code>v1alpha</code>, whose <code>enable_server_reflection</code> automatically mounts <code>aio.ReflectionServicer</code> on <code>grpc.aio.Server</code>).</li>
+<li>Uses <code>bound_services</code> when provided (zero duplicate pb2 imports); falls back to <code>[svc.get_pb_full_name() for svc in self._services.values() if svc.methods]</code> when called standalone.</li>
+<li>Appends <code>extra_service_names</code> and <code>reflection.SERVICE_NAME</code> (deduplicated, preserving order).</li>
+<li><strong><code>run()</code> &amp; <code>run_async()</code></strong>:</li>
+<li>Accept either <code>config: ServerConfig | None = None</code> or keyword arguments (<code>host</code>, <code>port</code>, <code>server</code>, <code>reflection_enable</code>, <code>health_check</code>, <code>health_manager</code>, <code>ssl_certificate_chain</code>, <code>ssl_private_key</code>, <code>ca_certificate</code>, <code>graceful_timeout</code>, <code>graceful_drain_delay</code>, <code>options</code>, <code>interceptors</code>, <code>maximum_concurrent_rpcs</code>, <code>compression</code>).</li>
+<li>If <code>config</code> is passed together with conflicting explicit shortcut kwargs, raise <code>ValueError</code> (ambiguous configuration).</li>
+<li>Note on <code>run_async(server=custom_server)</code> shortcut ergonomics: default <code>host: str | None = None</code> / <code>port: int | None = None</code> in signature, resolving to <code>"127.0.0.1"</code> / <code>50051</code> when <code>server is None</code> (and skipping port binding when <code>server is not None</code> and neither <code>host</code> nor <code>port</code> is specified; binding if caller explicitly passes <code>host</code>/<code>port</code>).</li>
+<li><code>run()</code> delegates via <code>asyncio.run(self.run_async(...))</code> — removes deprecated <code>asyncio.get_event_loop()</code> and unguarded <code>loop.close()</code>.</li>
+</ul>
+<hr />
+<h3 id="55-module-4-fast_grpcservicepy-basemethod-baseservice-boundservice">5.5 Module 4: <code>fast_grpc/service.py</code> (<code>BaseMethod</code>, <code>BaseService</code>, <code>BoundService</code>)</h3>
+<h4 id="boundservice"><code>BoundService</code></h4>
+<pre><code class="language-python">@dataclass(frozen=True)
+class BoundService:
+    service: BaseService
+    pb_full_name: str
+    servicer_class: type
+    servicer_instance: Any
+</code></pre>
+<h4 id="baseservice-service-pb2service"><code>BaseService</code>, <code>Service</code>, <code>Pb2Service</code></h4>
+<ul>
+<li>Remove mutable <code>self.grpc_servicer</code> attribute.</li>
+<li>Validate <code>timeout</code>: if <code>timeout is not None and timeout &lt;= 0</code>: raise <code>ValueError("timeout must be positive")</code>.</li>
+<li>Add <code>timeout: float | None = None</code> to <code>BaseService.unary_unary</code>, <code>unary_stream</code>, <code>stream_unary</code>, <code>stream_stream</code> and pass through to <code>add_method</code>.</li>
+<li>Fix <code>copy()</code> on all 3 classes to preserve <code>self.timeout</code> (and <code>self.proto</code> / <code>self.pb2_module</code>, <code>self.pb2_grpc_module</code>):</li>
+<li><code>BaseService.copy()</code>: <code>return self.__class__(self.name, timeout=self.timeout)</code></li>
+<li><code>Service.copy()</code>: <code>return self.__class__(self.name, self.proto, timeout=self.timeout)</code></li>
+<li><code>Pb2Service.copy()</code>: <code>return self.__class__(self.name, self.pb2_module, self.pb2_grpc_module, timeout=self.timeout)</code></li>
+<li><code>bind_to_server(self, server, middlewares=None, server_streaming_middlewares=None, default_timeout=None) -&gt; BoundService | None</code>:</li>
+<li>Returns <code>None</code> if <code>not self.methods</code>.</li>
+<li>Calls <code>pb2, pb2_grpc = self.import_pb_modules()</code> once and extracts <code>pb_full_name = pb2.DESCRIPTOR.services_by_name[self.name].full_name</code>.</li>
+<li>Computes <code>resolved_timeouts</code> dict per method using explicit <code>is not None</code> precedence (<code>method &gt; service &gt; default_timeout</code>), without mutating <code>method.timeout</code>.</li>
+<li>Calls <code>make_grpc_service_from_methods(pb2, self.name, interface_class, self.methods, _middlewares, _server_streaming_middlewares, resolved_timeouts=resolved_timeouts)</code>.</li>
+<li>Registers <code>servicer_instance = servicer_class()</code> on <code>server</code> and returns <code>BoundService(...)</code>.</li>
+<li><code>add_to_server(...)</code> delegates to <code>bind_to_server(...)</code> and returns <code>BoundService | None</code>.</li>
+</ul>
+<h4 id="basemethod-real-timeout-enforcement"><code>BaseMethod</code> &amp; Real Timeout Enforcement</h4>
+<ul>
+<li><strong>Registration-time validation in <code>BaseMethod.__init__</code></strong>:</li>
+<li><code>timeout is not None and timeout &lt;= 0</code> → <code>ValueError("timeout must be positive")</code>.</li>
+<li>Unwrap <code>functools.partial</code> and callable class instances (<code>__call__</code>) to check endpoint kind:<ul>
+<li>Unary response modes (<code>UNARY_UNARY</code>, <code>STREAM_UNARY</code>): require <code>inspect.iscoroutinefunction(...)</code>, else <code>TypeError</code>.</li>
+<li>Streaming response modes (<code>UNARY_STREAM</code>, <code>STREAM_STREAM</code>): require <code>inspect.isasyncgenfunction(...)</code>, else <code>TypeError</code>.</li>
+</ul>
+</li>
+<li>Validate <code>request_model</code> and <code>response_model</code> with <code>isinstance(m, type) and issubclass(m, BaseModel)</code> → raise <code>ValueError</code> (never uncaught <code>TypeError</code>).</li>
+<li><strong>Response serialization optimization (<code>serialize_response</code>)</strong>:</li>
+<li>Skip redundant <code>model_validate(..., from_attributes=True)</code> when <code>isinstance(response, self.response_model)</code> is already <code>True</code>.</li>
+<li><strong>Deadline calculation helper</strong>:</li>
+<li>Effective configured timeout: <code>configured = context.timeout if context.timeout is not None else self.timeout</code>.</li>
+<li><code>server_remaining</code>: <code>configured - context.elapsed_seconds</code> if <code>configured is not None</code> else <code>None</code>.</li>
+<li><code>client_remaining</code>: <code>raw = context.time_remaining()</code>; accepted if <code>isinstance(raw, (int, float)) and not math.isinf(raw)</code> else <code>None</code>.</li>
+<li><code>remaining</code>: minimum of available finite values (or <code>None</code> if neither is set).</li>
+<li>Abort detail: <code>f"Server timeout: {configured}s"</code> when <code>server_remaining</code> is the tighter (or only) bound; <code>"Client deadline exceeded"</code> when <code>client_remaining</code> is tighter.</li>
+<li><strong><code>UnaryUnaryMethod.__call__</code> (also covers <code>StreamUnaryMethod</code>)</strong>:</li>
+<li>Check <code>remaining &lt;= 0</code> before calling endpoint → <code>await context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, detail); return</code>.</li>
+<li>Wrap <code>await self.endpoint(**values)</code> with <code>asyncio.wait_for(..., timeout=remaining)</code> when <code>remaining is not None</code>.</li>
+<li>Catch <code>asyncio.TimeoutError</code> → <code>await context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, detail); return</code>.</li>
+<li><strong><code>UnaryStreamMethod.__call__</code> (also covers <code>StreamStreamMethod</code>)</strong>:</li>
+<li>Total RPC deadline semantics (our call, confirmed: streaming <code>timeout</code> bounds total RPC duration; leave <code>timeout=None</code> for unbounded long-lived streams).</li>
+<li>Check <code>remaining &lt;= 0</code> before entering endpoint.</li>
+<li>Iterate explicitly with <code>while True:</code> and <code>iterator_response.__anext__()</code>:<ul>
+<li>Recompute <code>remaining</code> before each step; if <code>&lt;= 0</code>, abort and return.</li>
+<li>Wrap <code>iterator_response.__anext__()</code> in <code>asyncio.wait_for(..., timeout=remaining)</code> when <code>remaining is not None</code>.</li>
+<li>On <code>StopAsyncIteration</code>: break cleanly.</li>
+<li>On <code>asyncio.TimeoutError</code>: abort with <code>DEADLINE_EXCEEDED</code> and return.</li>
+<li>Yield <code>self.serialize_response(response, context)</code>.</li>
+</ul>
+</li>
+<li>Wrap iteration in <code>try / finally:</code> calling <code>await iterator_response.aclose()</code> if <code>hasattr(iterator_response, "aclose")</code> so generator resources are always freed on timeout, cancellation, or client disconnect.</li>
+<li><strong><code>make_grpc_service_from_methods</code></strong>:</li>
+<li>Adds optional <code>resolved_timeouts: dict[str, float | None] | None = None</code>.</li>
+<li>Passes <code>timeout=resolved_timeouts.get(method.name, method.timeout)</code> into <code>ServiceContext(context, method, method_descriptor, timeout=...)</code>.</li>
+</ul>
+<hr />
+<h3 id="56-module-5-fast_grpccontextpy-servicecontext">5.6 Module 5: <code>fast_grpc/context.py</code> (<code>ServiceContext</code>)</h3>
+<ul>
+<li><strong>Protobuf class resolution</strong>: Replace <code>method_descriptor.input_type._concrete_class</code> / <code>output_type._concrete_class</code> with <code>google.protobuf.message_factory.GetMessageClass(method_descriptor.input_type)</code> and <code>GetMessageClass(method_descriptor.output_type)</code>.</li>
+<li><strong>Monotonic timing</strong>:</li>
+<li><code>self._start_time = time.monotonic()</code>.</li>
+<li><code>elapsed_seconds -&gt; float</code>: <code>time.monotonic() - self._start_time</code>.</li>
+<li><code>elapsed_time -&gt; int</code>: <code>int(self.elapsed_seconds * 1000)</code> (milliseconds).</li>
+<li><strong>Timeout attribute</strong>: <code>__init__(self, grpc_context, method, method_descriptor, *, timeout: float | None = None)</code> stores <code>self.timeout = timeout</code>.</li>
+<li><strong>Metadata caching &amp; multi-value / binary support</strong>:</li>
+<li><code>self._metadata_all: dict[str, list[str | bytes]] | None = None</code></li>
+<li><code>self._metadata: dict[str, str | bytes] | None = None</code></li>
+<li><code>metadata_all</code> property: populates once when <code>is None</code> (fixes cache miss when metadata is empty), preserving all values per key including <code>-bin</code> <code>bytes</code> values.</li>
+<li><code>metadata</code> property: populates once when <code>is None</code> from <code>metadata_all</code> (last value per key, preserving convenient dict access without empty-dict cache thrashing).</li>
+<li><code>get_metadata(key: str) -&gt; list[str | bytes]</code>: returns list copy of values for <code>key</code> (or <code>[]</code>).</li>
+<li><strong>Additional <code>grpc.aio.ServicerContext</code> delegations</strong>:</li>
+<li>Existing: <code>time_remaining</code>, <code>invocation_metadata</code>, <code>peer</code>, <code>abort</code>, <code>set_code</code>, <code>set_details</code>.</li>
+<li>Added: <code>send_initial_metadata</code>, <code>set_trailing_metadata</code>, <code>cancelled</code>, <code>done</code>, <code>add_done_callback</code>, <code>set_compression</code>.</li>
+</ul>
+<hr />
+<h3 id="57-module-6-targeted-hygiene-in-protopy-utilspy-pyprojecttoml-and-ci">5.7 Module 6: Targeted Hygiene in <code>proto.py</code>, <code>utils.py</code>, <code>pyproject.toml</code>, and CI</h3>
+<p>Strictly scoped to Stage 1 reliability and private-API removal (leaving Stage 2/3/4 changes untouched):
+- <strong><code>fast_grpc/proto.py</code></strong>:
+  - <code>self._type_mapping = dict(PYTHON_TO_PROTOBUF_TYPES)</code> (copy instead of mutating global dict).
+  - Replace <code>from typing_extensions import get_args, get_origin</code> with stdlib <code>from typing import get_args, get_origin</code>.
+- <strong><code>fast_grpc/utils.py</code></strong>:
+  - Remove <code>from pydantic._internal._typing_extra import eval_type_lenient</code>.
+  - Re-implement <code>get_typed_signature(call)</code> using stdlib <code>typing.get_type_hints(call, include_extras=True)</code> with a safe fallback for partial/unresolvable annotations (e.g., local-scope classes or <code>ForwardRef</code>s).
+  - Fix <code>get_param_annotation_model</code>: guard <code>if origin_type is None or not issubclass(origin_type, AsyncIterable): return None</code>.
+  - Fix <code>import_proto_file</code>: pass module names <code>f"{base_name}_pb2"</code> and <code>f"{base_name}_pb2_grpc"</code> (without <code>.py</code> suffix) to <code>load_model_from_file_location</code>.
+  - Remove unused, broken <code>await_sync_function</code>.
+- <strong><code>fast_grpc/__init__.py</code></strong>: Export <code>ServerConfig</code>, <code>ServerRunner</code>, <code>HealthManager</code>, <code>BoundService</code> alongside existing exports.
+- <strong><code>pyproject.toml</code></strong>:
+  - <code>python = "&gt;=3.10"</code>
+  - <code>grpcio = "&gt;=1.60.0"</code>, <code>grpcio-tools = "&gt;=1.60.0"</code>, <code>grpcio-reflection = "&gt;=1.60.0"</code>, <code>grpcio-health-checking = "&gt;=1.60.0"</code> (core dependency; remove obsolete <code>[tool.poetry.extras]</code> <code>health</code> group).
+  - Update <code>[tool.ruff]</code> <code>target-version = 'py310'</code> and <code>[tool.mypy]</code> <code>python_version = "3.10"</code>.
+- <strong>CI (<code>.github/workflows/</code>)</strong>:
+  - Update <code>compatibility.yml</code> to test Python <code>3.10</code>, <code>3.11</code>, <code>3.12</code> using current GitHub Actions (<code>actions/checkout@v4</code>, <code>actions/setup-python@v5</code>), and run <code>ruff check</code>, <code>ruff format --check</code>, <code>mypy fast_grpc</code>, and <code>pytest tests -v</code>.
+  - Delete leftover template <code>.github/workflows/github-actions-demo.yml</code>.</p>
+<hr />
+<h2 id="6-testing-strategy">6. Testing Strategy</h2>
+<h3 id="61-real-end-to-end-integration-suite-teststest_e2epy">6.1 Real End-to-End Integration Suite (<code>tests/test_e2e.py</code>)</h3>
+<p>Runs against real <code>grpc.aio.server()</code> bound to ephemeral port <code>127.0.0.1:0</code> (using <code>ServerRunner</code> async context manager and <code>runner.bound_port</code>) and real <code>grpc.aio</code> channels/stubs inside <code>tmp_path</code>:</p>
+<ol>
+<li><strong>All 4 RPC Modes E2E</strong>: Unary-Unary, Unary-Stream, Stream-Unary, Stream-Stream round-trips with real protobuf serialization and <code>ServiceContext</code> metadata inspection (including duplicate keys and <code>-bin</code> binary metadata).</li>
+<li><strong>Real Timeout Enforcement E2E</strong>:</li>
+<li>Slow unary handler (<code>await asyncio.sleep(2.0)</code>) with <code>timeout=0.1</code> → client receives <code>grpc.StatusCode.DEADLINE_EXCEEDED</code> in <code>&lt; 0.5s</code> (proving real cancellation!).</li>
+<li>Slow/hung unary-stream generator (<code>yield item1; await asyncio.sleep(2.0); yield item2</code>) with <code>timeout=0.15</code> → client receives <code>item1</code> then <code>DEADLINE_EXCEEDED</code>, AND generator <code>finally</code> cleanup block runs (<code>aclose()</code> verified).</li>
+<li>Slow stream-unary handler exceeding <code>timeout</code> → <code>DEADLINE_EXCEEDED</code>.</li>
+<li>Service-level timeout set on <code>Service(..., timeout=0.1)</code> added via <code>app.add_service(svc)</code> survives <code>copy()</code> and triggers <code>DEADLINE_EXCEEDED</code>.</li>
+<li>Client deadline (<code>stub.Method(req, timeout=0.1)</code>) shorter than server timeout (<code>timeout=5.0</code>) respected.</li>
+<li><strong>Real Health Checking E2E</strong>:</li>
+<li><code>grpc_health.v1.health_pb2_grpc.HealthStub</code> verifies <code>Check(service="") == SERVING</code> and <code>Check(service=pb_full_name) == SERVING</code>.</li>
+<li>Programmatic <code>await runner.health.set_not_serving("")</code> updates <code>Check("") == NOT_SERVING</code>.</li>
+<li>Graceful shutdown (<code>enter_graceful_shutdown()</code> + <code>graceful_drain_delay</code>) transitions <code>""</code> and service status to <code>NOT_SERVING</code> before server stops accepting requests.</li>
+<li><strong>Real Reflection E2E</strong>:</li>
+<li><code>grpc_reflection.v1alpha.reflection_pb2_grpc.ServerReflectionStub</code> lists mounted service <code>pb_full_name</code> AND <code>grpc.health.v1.Health</code> when <code>health_check=True</code>.</li>
+<li><strong>Real <code>lifespan</code> &amp; Multi-Server Reuse E2E</strong>:</li>
+<li>Verifies execution order: <code>lifespan enter</code> → RPC succeeds reading <code>app.state</code> → <code>server.stop()</code> → <code>lifespan exit</code>.</li>
+<li>Verifies the same <code>FastGRPC</code> app instance can be mounted and served sequentially/concurrently on two separate <code>ServerRunner</code> instances without state leakage.</li>
+<li><strong>Port Bind Failure &amp; TLS E2E</strong>:</li>
+<li>Binding a second server onto an already-occupied port raises <code>RuntimeError</code>.</li>
+<li>Real TLS handshake using self-signed localhost cert/key generated in-test (or static test PEM fixture) succeeds over <code>grpc.aio.secure_channel</code>.</li>
+</ol>
+<h3 id="62-unit-test-updates">6.2 Unit Test Updates</h3>
+<ul>
+<li>Update <code>tests/test_context.py</code> and <code>tests/test_middleware.py</code> to use real descriptors (or mock <code>GetMessageClass</code>) and <code>time.monotonic</code> instead of <code>_concrete_class</code> and <code>time.time</code>.</li>
+<li>Update <code>tests/test_app.py</code> and <code>tests/test_service.py</code> to cover:</li>
+<li><code>ServerConfig</code> validation errors (mismatched TLS args, <code>ca_certificate</code> without cert/key, negative timeouts, invalid port, conflicting <code>server</code> + <code>options</code>).</li>
+<li><code>Service.copy()</code> / <code>Pb2Service.copy()</code> preserving <code>timeout</code>, non-mutating <code>add_service()</code> and <code>add_to_server()</code>, conflicting merged service timeouts raising <code>ValueError</code>.</li>
+<li>Registration-time rejection of non-async endpoints and non-positive timeouts.</li>
+<li><code>ServiceContext</code> empty-metadata caching, <code>metadata_all</code>, <code>get_metadata</code>.</li>
+<li><code>ProtoBuilder</code> not mutating global <code>PYTHON_TO_PROTOBUF_TYPES</code> (removing the workaround in <code>tests/test_proto.py</code>).</li>
+<li><code>get_typed_signature</code> working with stringified (<code>from __future__ import annotations</code>) and <code>Annotated</code> hints without <code>pydantic._internal</code>.</li>
+</ul>
+<hr />
+<h2 id="7-whats-left-to-the-builder">7. What's Left to the Builder</h2>
+<ul>
+<li>Exact helper naming and internal decomposition inside <code>server.py</code>, <code>health.py</code>, and <code>service.py</code> (e.g., TLS credential loading helper, signal handler registration helper, async-callable unwrapping helper).</li>
+<li>How self-signed TLS test certificates are provisioned for <code>tests/test_e2e.py</code> (e.g., <code>openssl</code> subprocess in pytest fixture or committed localhost test PEMs under <code>tests/fixtures/</code>).</li>
+<li>Exact error message phrasing for validation errors (as long as exception types match: <code>ValueError</code>, <code>TypeError</code>, <code>RuntimeError</code>).</li>
+<li>Exact ordering and granularity of implementation commits and test refactoring.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": [], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

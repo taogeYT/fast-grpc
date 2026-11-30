@@ -1,0 +1,1915 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Fast to Code gRPC in Python">
+      
+      
+      
+        <link rel="canonical" href="https://taogeYT.github.io/fast-grpc/superpowers/specs/2026-11-30-stage4-client-generator-design/">
+      
+      
+        <link rel="prev" href="../2026-11-29-stage3-middleware-errors-observability-design/">
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Stage 4 Design: Production-Grade Python gRPC Client & Self-Contained Code Generator - FastGRPC</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#stage-4-design-production-grade-python-grpc-client-self-contained-code-generator" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="FastGRPC" class="md-header__button md-logo" aria-label="FastGRPC" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            FastGRPC
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Stage 4 Design: Production-Grade Python gRPC Client &amp; Self-Contained Code Generator
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/taogeYT/fast-grpc" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    taogeYT/fast-grpc
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="FastGRPC" class="md-nav__button md-logo" aria-label="FastGRPC" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    FastGRPC
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/taogeYT/fast-grpc" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    taogeYT/fast-grpc
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Superpowers
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Superpowers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_1" id="__nav_2_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plans
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Plans
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/2026-05-11-production-readiness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Production Readiness Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/2026-11-29-stage1-runtime-reliability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 1: Runtime Reliability &amp; Core Foundation Hardening Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/2026-11-29-stage2-schema-and-runtime-decoupling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 2: Build/Runtime Decoupling &amp; Schema Evolution Engine Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/2026-11-30-stage3-middleware-errors-observability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 3: Unified Middleware, Customizable Exception Mapping, &amp; Standard Observability Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plans/2026-11-30-stage4-client-generator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 4: Production-Grade Python gRPC Client &amp; Self-Contained Code Generator Implementation Plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specs
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Specs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-05-11-production-readiness-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Production Readiness Design
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-29-stage1-runtime-reliability-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 1 Design: Runtime Reliability &amp; Core Foundation Hardening
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-29-stage2-schema-and-runtime-decoupling-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 2 Design: Build/Runtime Decoupling &amp; Protobuf/Pydantic Schema Evolution Engine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../2026-11-29-stage3-middleware-errors-observability-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 3 Design: Unified Middleware, Customizable Exception Mapping, &amp; Standard Observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 4 Design: Production-Grade Python gRPC Client &amp; Self-Contained Code Generator
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stage 4 Design: Production-Grade Python gRPC Client &amp; Self-Contained Code Generator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-intent-why" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Intent &amp; Why
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Intent &amp; Why">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#4-stage-roadmap-position" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4-Stage Roadmap Position
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-goals-non-goals-and-anti-goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Goals, Non-Goals, and Anti-Goals
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Goals, Non-Goals, and Anti-Goals">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Goals
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#non-goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Non-Goals
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#anti-goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Anti-Goals
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-constraints-breaking-changes-policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Constraints &amp; Breaking Changes Policy
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Constraints &amp; Breaking Changes Policy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#dependency-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependency Changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#intentional-10-breaking-changes-in-stage-4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Intentional 1.0 Breaking Changes in Stage 4
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-approaches-considered" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Approaches Considered
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Approaches Considered">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#approach-1-self-contained-single-file-generated-client-shared-runtime-base-fast_grpcclientpy-cli-selected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 1: Self-Contained Single-File Generated Client + Shared Runtime Base (fast_grpc/client.py) + CLI (Selected)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#approach-2-multi-file-generated-client-wrapping-external-_pb2py-_pb2_grpcpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 2: Multi-File Generated Client Wrapping External *_pb2.py / *_pb2_grpc.py
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#approach-3-dynamic-runtime-proxy-client-no-code-generation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 3: Dynamic Runtime Proxy Client (No Code Generation)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-detailed-architecture-design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Detailed Architecture Design
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Detailed Architecture Design">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-module-1-fast_grpcclientpy-new-runtime-client-base" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 Module 1: fast_grpc/client.py (New Runtime Client Base)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5.1 Module 1: fast_grpc/client.py (New Runtime Client Base)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#load_descriptor_pool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        load_descriptor_pool
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#clientconfig-dataclass" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ClientConfig (@dataclass)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#baseasyncclient-basesyncclient" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BaseAsyncClient &amp; BaseSyncClient
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-module-2-fast_grpcclient_genpy-new-self-contained-code-generator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 Module 2: fast_grpc/client_gen.py (New Self-Contained Code Generator)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5.2 Module 2: fast_grpc/client_gen.py (New Self-Contained Code Generator)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#public-interface" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Public Interface
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#input-compilation-paths" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Input Compilation Paths
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#code-generation-rules-pinned-precisely" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Code Generation Rules (Pinned Precisely)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-integration-protopy-apppy-clipy-__init__py-pyprojecttoml" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 Integration: proto.py, app.py, cli.py, __init__.py, pyproject.toml
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-testing-strategy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Testing Strategy
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. Testing Strategy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61-unit-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 Unit Tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62-real-end-to-end-integration-tests-teststest_e2epy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 Real End-to-End Integration Tests (tests/test_e2e.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-whats-left-to-the-builder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. What's Left to the Builder
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-intent-why" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Intent &amp; Why
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Intent &amp; Why">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#4-stage-roadmap-position" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4-Stage Roadmap Position
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-goals-non-goals-and-anti-goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Goals, Non-Goals, and Anti-Goals
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Goals, Non-Goals, and Anti-Goals">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Goals
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#non-goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Non-Goals
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#anti-goals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Anti-Goals
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-constraints-breaking-changes-policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Constraints &amp; Breaking Changes Policy
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Constraints &amp; Breaking Changes Policy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#dependency-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dependency Changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#intentional-10-breaking-changes-in-stage-4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Intentional 1.0 Breaking Changes in Stage 4
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-approaches-considered" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Approaches Considered
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Approaches Considered">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#approach-1-self-contained-single-file-generated-client-shared-runtime-base-fast_grpcclientpy-cli-selected" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 1: Self-Contained Single-File Generated Client + Shared Runtime Base (fast_grpc/client.py) + CLI (Selected)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#approach-2-multi-file-generated-client-wrapping-external-_pb2py-_pb2_grpcpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 2: Multi-File Generated Client Wrapping External *_pb2.py / *_pb2_grpc.py
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#approach-3-dynamic-runtime-proxy-client-no-code-generation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Approach 3: Dynamic Runtime Proxy Client (No Code Generation)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-detailed-architecture-design" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Detailed Architecture Design
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Detailed Architecture Design">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-module-1-fast_grpcclientpy-new-runtime-client-base" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 Module 1: fast_grpc/client.py (New Runtime Client Base)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5.1 Module 1: fast_grpc/client.py (New Runtime Client Base)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#load_descriptor_pool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        load_descriptor_pool
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#clientconfig-dataclass" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ClientConfig (@dataclass)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#baseasyncclient-basesyncclient" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        BaseAsyncClient &amp; BaseSyncClient
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-module-2-fast_grpcclient_genpy-new-self-contained-code-generator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 Module 2: fast_grpc/client_gen.py (New Self-Contained Code Generator)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5.2 Module 2: fast_grpc/client_gen.py (New Self-Contained Code Generator)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#public-interface" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Public Interface
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#input-compilation-paths" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Input Compilation Paths
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#code-generation-rules-pinned-precisely" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Code Generation Rules (Pinned Precisely)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-integration-protopy-apppy-clipy-__init__py-pyprojecttoml" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 Integration: proto.py, app.py, cli.py, __init__.py, pyproject.toml
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-testing-strategy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Testing Strategy
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. Testing Strategy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61-unit-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 Unit Tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62-real-end-to-end-integration-tests-teststest_e2epy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 Real End-to-End Integration Tests (tests/test_e2e.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-whats-left-to-the-builder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. What's Left to the Builder
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="stage-4-design-production-grade-python-grpc-client-self-contained-code-generator">Stage 4 Design: Production-Grade Python gRPC Client &amp; Self-Contained Code Generator</h1>
+<p>Date: 2026-11-30
+Status: Approved
+Target Release Line: FastGRPC 1.0 (Stage 4 of 4)</p>
+<h2 id="1-intent-why">1. Intent &amp; Why</h2>
+<p>Stages 1–3 modernized FastGRPC's server runtime, schema evolution engine, native descriptor codec, middleware/exception pipeline, and stdlib observability. The final piece needed for a complete production-grade <code>1.0</code> framework is the <strong>Python client stack</strong> (<code>ClientBuilder</code> &amp; <code>PYTHON_TEMPLATE</code> in <code>fast_grpc/proto.py</code>), which currently has severe defects:</p>
+<ol>
+<li><strong>Per-RPC channel churn &amp; missing transport controls</strong>: Generated methods open and close a fresh <code>grpc.insecure_channel</code> / <code>grpc.aio.insecure_channel</code> on <em>every</em> RPC call, defeating HTTP/2 multiplexing and causing latency spikes and socket exhaustion. TLS/mTLS, channel <code>options</code>, <code>interceptors</code>, <code>compression</code>, <code>timeout</code>, <code>metadata</code>, and context-manager lifecycle are completely absent.</li>
+<li><strong>All 3 streaming RPC modes are broken</strong>: <code>PYTHON_TEMPLATE</code> ignores <code>client_streaming</code> and <code>server_streaming</code>, generating unary-unary calls for <code>unary_stream</code>, <code>stream_unary</code>, and <code>stream_stream</code> that crash immediately at runtime.</li>
+<li><strong>Broken code generation</strong>:</li>
+<li><code>convert_enum()</code> emits <code>value.index</code> (0, 1, 2 positional index) instead of <code>value.number</code> (wire enum value, e.g., <code>404</code> becomes <code>1</code>), and prefix stripping can produce empty strings, leading-digit names, or Python keywords.</li>
+<li>Nested messages are flattened to <code>Outer_Inner</code>, causing <code>pb2.Outer_Inner</code> to fail with <code>AttributeError</code> (the real attribute path is <code>pb2.Outer.Inner</code>).</li>
+<li>Generated clients rely on experimental <code>grpc.protos_and_services(...)</code>, requiring <code>.proto</code> files at runtime and failing across working directories.</li>
+<li>Generated Pydantic models omit <code>proto3_optional</code> (<code>T | None = None</code>), <code>oneof</code> (<code>Union</code>), <code>google.protobuf.Timestamp</code> (<code>datetime</code>), <code>repeated</code>/<code>map</code> default factories, and <code>model_rebuild()</code> for recursive models.</li>
+<li><strong>Unused template dependency</strong>: After Stage 2 replaced <code>PROTO_TEMPLATE</code> with deterministic Python rendering, <code>PYTHON_TEMPLATE</code> is the sole remaining user of <code>jinja2</code>.</li>
+</ol>
+<p>Stage 4 introduces a production runtime client base (<code>fast_grpc/client.py</code>), a deterministic single-file self-contained client generator (<code>fast_grpc/client_gen.py</code>), CLI &amp; <code>FastGRPC</code> export entrypoints, and drops <code>jinja2</code>.</p>
+<h3 id="4-stage-roadmap-position">4-Stage Roadmap Position</h3>
+<ol>
+<li><strong>Stage 1 (Done)</strong>: Runtime reliability, <code>ServerRunner</code>, <code>HealthManager</code>, real timeouts, E2E tests.</li>
+<li><strong>Stage 2 (Done)</strong>: In-memory runtime descriptors, build-time CLI, Schema IR &amp; evolution, native codec.</li>
+<li><strong>Stage 3 (Done)</strong>: Unified middleware + <code>ServerInterceptor</code>, <code>GRPCError</code> + exception handlers, stdlib <code>logging</code> + <code>AccessLogMiddleware</code>.</li>
+<li><strong>Stage 4 (This Spec)</strong>: Reusable client runtime (<code>BaseAsyncClient</code>/<code>BaseSyncClient</code>), self-contained single-file <code>ClientGenerator</code>, CLI <code>fast-grpc client generate</code>, <code>jinja2</code> removal.</li>
+</ol>
+<hr />
+<h2 id="2-goals-non-goals-and-anti-goals">2. Goals, Non-Goals, and Anti-Goals</h2>
+<h3 id="goals">Goals</h3>
+<ol>
+<li><strong>Production client runtime (<code>fast_grpc/client.py</code>)</strong>:</li>
+<li><code>ClientConfig</code> covering <code>target</code>, TLS/mTLS (file paths or PEM bytes), custom <code>credentials</code>, default <code>timeout</code>, default <code>metadata</code>, channel <code>options</code>, <code>interceptors</code>, and <code>compression</code>.</li>
+<li><code>BaseAsyncClient</code> and <code>BaseSyncClient</code> with <strong>lazy single-channel reuse</strong> (safe to instantiate outside a running event loop; reuses one HTTP/2 channel across all RPCs), external <code>channel</code> injection (non-owning), <code>async with</code> / <code>with</code> + idempotent <code>close()</code>, per-call <code>timeout</code> override &amp; <code>metadata</code> merging, and typed helpers for all 4 RPC modes via Stage 2's native <code>codec.py</code>.</li>
+<li><strong>Self-contained single-file static client generator (<code>fast_grpc/client_gen.py</code>)</strong>:</li>
+<li>Supports 3 input sources: <code>FastGRPC</code> app / <code>FileSchema</code> (zero <code>protoc</code>, zero <code>grpcio-tools</code>), compiled <code>FileDescriptor</code>, and <code>.proto</code> files (via <code>protoc --descriptor_set_out --include_imports</code>, eliminating experimental <code>grpc.protos_and_services</code>).</li>
+<li>Embeds the compressed <code>FileDescriptorSet</code> (zlib + base64) into an isolated <code>DescriptorPool</code> inside the generated <code>.py</code> file, looking up every message class by exact protobuf full name (<code>_get_message_class("pkg.Outer.Inner")</code>) — zero <code>.proto</code> or <code>*_pb2.py</code> runtime files needed!</li>
+<li>Full proto3 fidelity: exact enum <code>value.number</code> + safe identifier stripping, nested messages, <code>google.protobuf.Timestamp</code> → <code>datetime</code>, <code>proto3_optional</code> &amp; message fields → <code>T | None = None</code>, <code>repeated</code>/<code>map</code> default factories, <code>oneof</code> → <code>Union</code> (with automatic fallback to flat optional fields when branches share a protobuf type), <code>from __future__ import annotations</code> + <code>model_rebuild()</code>, and clean minimal imports (<code>ruff</code> + <code>mypy</code> friendly).</li>
+<li><strong>First-class App &amp; CLI integration</strong>:</li>
+<li><code>FastGRPC.generate_client(*, is_async=True, strict_field_numbers=None) -&gt; dict[str, str]</code> and <code>FastGRPC.export_client(output_dir=".", *, is_async=True, strict_field_numbers=None) -&gt; list[Path]</code>.</li>
+<li>CLI: <code>fast-grpc client generate &lt;app_target | --proto file.proto&gt; [-o PATH] [--async | --sync] [-I DIR ...] [--strict-numbers]</code>.</li>
+<li>Preserve <code>ClientBuilder</code> and <code>proto_to_python_client(proto_path, is_async=False)</code> in <code>fast_grpc/proto.py</code> as clean facades over <code>ClientGenerator</code>.</li>
+<li><strong>Dependency minimization</strong>: Remove <code>jinja2</code> from <code>pyproject.toml</code> and delete dead <code>PROTO_TEMPLATE</code> / <code>PYTHON_TEMPLATE</code> / <code>ProtoDefine</code> / <code>ProtoStruct</code> / <code>ProtoService</code> / <code>ProtoMethod</code> / <code>ClientProtoField</code> classes in <code>fast_grpc/proto.py</code>.</li>
+</ol>
+<h3 id="non-goals">Non-Goals</h3>
+<ul>
+<li>Automatic retry policies, client-side load balancing policies, or circuit breakers (gRPC service config can already be passed via <code>ClientConfig(options=[("grpc.service_config", ...)])</code>).</li>
+<li>Generating clients for non-Python languages (those use Stage 2's <code>fast-grpc proto export</code>).</li>
+<li>Dynamic reflection-only untyped clients without code generation.</li>
+</ul>
+<h3 id="anti-goals">Anti-Goals</h3>
+<ul>
+<li>Opening a new gRPC channel per RPC call in generated client code.</li>
+<li>Calling <code>grpc.aio.insecure_channel()</code> inside <code>__init__</code> (which breaks instantiation outside a running asyncio event loop).</li>
+<li>Depending on experimental <code>grpc.protos()</code> / <code>grpc.protos_and_services()</code> or requiring <code>.proto</code> files at client runtime.</li>
+<li>Emitting syntax-invalid enum members, broken <code>pb2.Outer_Inner</code> references, or unused imports in generated client files.</li>
+</ul>
+<hr />
+<h2 id="3-constraints-breaking-changes-policy">3. Constraints &amp; Breaking Changes Policy</h2>
+<p>Follows approved <strong>Strategy A (disciplined <code>1.0</code> breaking cleanup)</strong>:</p>
+<h3 id="dependency-changes">Dependency Changes</h3>
+<ul>
+<li><strong>Remove <code>jinja2</code></strong> from <code>[tool.poetry.dependencies]</code> in <code>pyproject.toml</code>. FastGRPC 1.0 core runtime dependencies are now strictly 5 packages: <code>protobuf</code>, <code>grpcio</code>, <code>grpcio-reflection</code>, <code>grpcio-health-checking</code>, <code>pydantic</code>.</li>
+</ul>
+<h3 id="intentional-10-breaking-changes-in-stage-4">Intentional <code>1.0</code> Breaking Changes in Stage 4</h3>
+<ol>
+<li>Removed <code>PROTO_TEMPLATE</code>, <code>PYTHON_TEMPLATE</code>, <code>ProtoDefine</code>, <code>ProtoStruct</code>, <code>ProtoService</code>, <code>ProtoMethod</code>, <code>ClientProtoField</code> from <code>fast_grpc/proto.py</code> (and <code>jinja2</code> dependency).</li>
+<li><code>ClientBuilder</code> now accepts a <code>.proto</code> path, <code>FileDescriptor</code>, or <code>FileSchema</code> via factory methods (<code>ClientBuilder.from_proto(...)</code>, <code>ClientBuilder.from_file_descriptor(...)</code>, <code>ClientBuilder.from_file_schema(...)</code>, or <code>ClientBuilder(proto_path)</code>) and produces self-contained client source using <code>BaseAsyncClient</code> / <code>BaseSyncClient</code> instead of <code>grpc.protos_and_services</code>.</li>
+<li>Generated client classes inherit <code>BaseAsyncClient</code> (async) or <code>BaseSyncClient</code> (sync) and reuse one persistent channel (callers should use <code>async with</code> / <code>with</code> or call <code>await client.close()</code> / <code>client.close()</code>).</li>
+</ol>
+<hr />
+<h2 id="4-approaches-considered">4. Approaches Considered</h2>
+<h3 id="approach-1-self-contained-single-file-generated-client-shared-runtime-base-fast_grpcclientpy-cli-selected">Approach 1: Self-Contained Single-File Generated Client + Shared Runtime Base (<code>fast_grpc/client.py</code>) + CLI (Selected)</h3>
+<p>Split client support into a reusable runtime base (<code>BaseAsyncClient</code>, <code>BaseSyncClient</code>, <code>ClientConfig</code>, <code>load_descriptor_pool</code>) and a deterministic code generator (<code>ClientGenerator</code>) that embeds a compressed <code>FileDescriptorSet</code> directly into one standalone <code>.py</code> file. Supports generating directly from <code>FastGRPC</code> apps (zero <code>protoc</code>), compiled <code>FileDescriptor</code>s, or <code>.proto</code> files (<code>protoc --descriptor_set_out --include_imports</code>). Removes <code>jinja2</code>.
+- <strong>Trade-offs</strong>: Generated client modules depend on <code>python-fast-grpc</code> (for <code>BaseAsyncClient</code>/<code>BaseSyncClient</code> and <code>codec.py</code>), in exchange for single-file portability, zero <code>*_pb2.py</code> import path issues, full static typing, HTTP/2 channel reuse, and zero <code>protoc</code> needed for <code>FastGRPC</code> apps.</p>
+<h3 id="approach-2-multi-file-generated-client-wrapping-external-_pb2py-_pb2_grpcpy">Approach 2: Multi-File Generated Client Wrapping External <code>*_pb2.py</code> / <code>*_pb2_grpc.py</code></h3>
+<p>Replace <code>grpc.protos_and_services</code> with <code>import xxx_pb2, xxx_pb2_grpc</code> while fixing channel reuse, streaming, enums, and nested message paths.
+- <strong>Trade-offs</strong>: Every client requires shipping and maintaining 3 synchronized files (<code>*_pb2.py</code>, <code>*_pb2_grpc.py</code>, <code>*_client.py</code>), inherits <code>protoc</code> Python relative/absolute import fragility, and always requires <code>grpcio-tools</code> even for <code>FastGRPC</code> apps.</p>
+<h3 id="approach-3-dynamic-runtime-proxy-client-no-code-generation">Approach 3: Dynamic Runtime Proxy Client (No Code Generation)</h3>
+<p>Dynamically construct untyped clients at runtime from reflection or <code>FastGRPC</code> apps.
+- <strong>Trade-offs</strong>: Zero generated files, but loses static type checking (<code>mypy</code>) and IDE autocomplete, unsuitable for cross-team production SDKs.</p>
+<p><strong>Why Approach 1 won</strong>: Single-file self-contained clients with an embedded <code>FileDescriptorSet</code> align naturally with Stage 2's in-memory descriptor architecture, eliminate <code>*_pb2.py</code> distribution pain, provide full static typing + HTTP/2 reuse, and let FastGRPC drop <code>jinja2</code>.</p>
+<hr />
+<h2 id="5-detailed-architecture-design">5. Detailed Architecture Design</h2>
+<h3 id="51-module-1-fast_grpcclientpy-new-runtime-client-base">5.1 Module 1: <code>fast_grpc/client.py</code> (New Runtime Client Base)</h3>
+<h4 id="load_descriptor_pool"><code>load_descriptor_pool</code></h4>
+<pre><code class="language-python">def load_descriptor_pool(encoded_descriptor_set: str) -&gt; descriptor_pool.DescriptorPool:
+    &quot;&quot;&quot;Decode base64+zlib FileDescriptorSet into a fresh isolated DescriptorPool.&quot;&quot;&quot;
+</code></pre>
+<ul>
+<li>Decodes <code>base64.b64decode(encoded_descriptor_set.encode("ascii"))</code>, runs <code>zlib.decompress(...)</code>, parses <code>descriptor_pb2.FileDescriptorSet.FromString(...)</code>, creates a fresh <code>descriptor_pool.DescriptorPool()</code>, and registers each <code>fdp</code> via <code>pool.AddSerializedFile(fdp.SerializeToString())</code> (skipping duplicates safely if already present).</li>
+</ul>
+<h4 id="clientconfig-dataclass"><code>ClientConfig</code> (<code>@dataclass</code>)</h4>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>target</code></td>
+<td><code>str</code></td>
+<td><code>"127.0.0.1:50051"</code></td>
+<td>gRPC target URI (e.g. <code>"127.0.0.1:50051"</code>, <code>"dns:///svc:50051"</code>)</td>
+</tr>
+<tr>
+<td><code>ssl_root_certificates</code></td>
+<td><code>str \| Path \| bytes \| None</code></td>
+<td><code>None</code></td>
+<td>CA root PEM file path or raw PEM bytes (enables TLS)</td>
+</tr>
+<tr>
+<td><code>ssl_private_key</code></td>
+<td><code>str \| Path \| bytes \| None</code></td>
+<td><code>None</code></td>
+<td>Client private key for mTLS</td>
+</tr>
+<tr>
+<td><code>ssl_certificate_chain</code></td>
+<td><code>str \| Path \| bytes \| None</code></td>
+<td><code>None</code></td>
+<td>Client certificate chain for mTLS</td>
+</tr>
+<tr>
+<td><code>credentials</code></td>
+<td><code>grpc.ChannelCredentials \| None</code></td>
+<td><code>None</code></td>
+<td>Explicit channel credentials (mutually exclusive with <code>ssl_*</code>)</td>
+</tr>
+<tr>
+<td><code>timeout</code></td>
+<td><code>float \| None</code></td>
+<td><code>None</code></td>
+<td>Default per-RPC timeout in seconds (must be <code>&gt; 0</code>)</td>
+</tr>
+<tr>
+<td><code>metadata</code></td>
+<td><code>Sequence[tuple[str, str \| bytes]] \| None</code></td>
+<td><code>None</code></td>
+<td>Default request metadata prepended to per-call metadata</td>
+</tr>
+<tr>
+<td><code>options</code></td>
+<td><code>Sequence[tuple[str, Any]] \| None</code></td>
+<td><code>None</code></td>
+<td>gRPC channel options (keepalive, max message length, service_config)</td>
+</tr>
+<tr>
+<td><code>interceptors</code></td>
+<td><code>Sequence[Any] \| None</code></td>
+<td><code>None</code></td>
+<td>Client interceptors (<code>grpc.aio.ClientInterceptor</code> for async; sync client interceptors for sync)</td>
+</tr>
+<tr>
+<td><code>compression</code></td>
+<td><code>grpc.Compression \| None</code></td>
+<td><code>None</code></td>
+<td>Channel-level compression</td>
+</tr>
+</tbody>
+</table>
+<p>Validation in <code>__post_init__</code>:
+- <code>timeout is not None and timeout &lt;= 0</code> → <code>ValueError("timeout must be positive")</code>.
+- <code>bool(ssl_private_key) != bool(ssl_certificate_chain)</code> → <code>ValueError</code>.
+- <code>credentials is not None</code> together with any of <code>ssl_root_certificates</code>/<code>ssl_private_key</code>/<code>ssl_certificate_chain</code> → <code>ValueError</code>.</p>
+<p>TLS credential loading helper <code>_resolve_credentials(config)</code>:
+- If <code>config.credentials is not None</code>: return <code>config.credentials</code>.
+- If any <code>ssl_*</code> field is set: read bytes (<code>val if isinstance(val, bytes) else Path(val).read_bytes()</code>), return <code>grpc.ssl_channel_credentials(root_certificates=..., private_key=..., certificate_chain=...)</code>.
+- Else: return <code>None</code> (insecure channel).</p>
+<h4 id="baseasyncclient-basesyncclient"><code>BaseAsyncClient</code> &amp; <code>BaseSyncClient</code></h4>
+<p>Both share the same constructor ergonomics:</p>
+<pre><code class="language-python">class BaseAsyncClient:
+    def __init__(
+        self,
+        target: str = &quot;127.0.0.1:50051&quot;,
+        *,
+        config: ClientConfig | None = None,
+        channel: grpc.aio.Channel | None = None,
+        ssl_root_certificates: str | Path | bytes | None = None,
+        ssl_private_key: str | Path | bytes | None = None,
+        ssl_certificate_chain: str | Path | bytes | None = None,
+        credentials: grpc.ChannelCredentials | None = None,
+        timeout: float | None = None,
+        metadata: Sequence[tuple[str, str | bytes]] | None = None,
+        options: Sequence[tuple[str, Any]] | None = None,
+        interceptors: Sequence[Any] | None = None,
+        compression: grpc.Compression | None = None,
+    ) -&gt; None: ...
+</code></pre>
+<ul>
+<li><strong>Conflict validation</strong>:</li>
+<li>Passing <code>config</code> together with non-default shortcut args (including non-default <code>target</code>) → <code>ValueError</code>.</li>
+<li>Passing external <code>channel</code> together with any channel-construction option (<code>ssl_*</code>, <code>credentials</code>, <code>options</code>, <code>interceptors</code>, <code>compression</code>) → <code>ValueError</code>.</li>
+<li><strong>Lazy channel creation &amp; ownership (Our Call, Confirmed)</strong>:</li>
+<li><code>self._channel</code>: <code>channel</code> if provided externally (<code>self._owns_channel = False</code>), else <code>None</code> (<code>self._owns_channel = True</code>).</li>
+<li><code>_ensure_channel()</code>:<ul>
+<li>On <code>BaseAsyncClient</code>: lazily calls <code>grpc.aio.secure_channel(target, creds, options=..., compression=..., interceptors=...)</code> or <code>grpc.aio.insecure_channel(target, options=..., compression=..., interceptors=...)</code> on <code>__aenter__</code> or first RPC call (safe to instantiate client outside a running event loop!).</li>
+<li>On <code>BaseSyncClient</code>: lazily calls <code>grpc.secure_channel(target, creds, options=..., compression=...)</code> or <code>grpc.insecure_channel(target, options=..., compression=...)</code>; if <code>config.interceptors</code> is non-empty, wraps via <code>grpc.intercept_channel(raw_channel, *config.interceptors)</code> and retains <code>raw_channel</code> so <code>close()</code> reliably closes the underlying channel!</li>
+</ul>
+</li>
+<li><code>await close()</code> (<code>BaseAsyncClient</code>) / <code>close()</code> (<code>BaseSyncClient</code>): idempotent; closes channel ONLY when <code>self._owns_channel</code> is <code>True</code> and resets <code>self._channel = None</code>.</li>
+<li>Context manager: <code>async with client:</code> / <code>with client:</code> calls <code>_ensure_channel()</code> on enter and <code>close()</code> on exit.</li>
+<li><strong>Per-call <code>timeout</code> &amp; <code>metadata</code> resolution</strong>:</li>
+<li><code>_resolve_timeout(timeout)</code>: validates <code>timeout &gt; 0</code> if passed; returns <code>timeout if timeout is not None else self._config.timeout</code>.</li>
+<li><code>_resolve_metadata(metadata)</code>: returns <code>tuple(self._config.metadata or ()) + tuple(metadata or ())</code> or <code>None</code> if empty.</li>
+<li><strong>4 Typed RPC Methods</strong>:</li>
+<li><code>BaseAsyncClient</code>:<ul>
+<li><code>async def _unary_unary(self, method: str, request: BaseModel, req_cls: type[Message], resp_cls: type[Message], resp_model: type[TResp], *, timeout=None, metadata=None) -&gt; TResp</code></li>
+<li><code>async def _unary_stream(...) -&gt; AsyncIterator[TResp]</code> (yields <code>message_to_pydantic(pb_resp, resp_model)</code>)</li>
+<li><code>async def _stream_unary(..., requests: AsyncIterable[BaseModel] | Iterable[BaseModel], ...) -&gt; TResp</code> (adapts both <code>AsyncIterable</code> and sync <code>Iterable</code> to serialized protobuf messages!)</li>
+<li><code>async def _stream_stream(..., requests: AsyncIterable[BaseModel] | Iterable[BaseModel], ...) -&gt; AsyncIterator[TResp]</code></li>
+</ul>
+</li>
+<li><code>BaseSyncClient</code>:<ul>
+<li><code>def _unary_unary(...) -&gt; TResp</code></li>
+<li><code>def _unary_stream(...) -&gt; Iterator[TResp]</code></li>
+<li><code>def _stream_unary(..., requests: Iterable[BaseModel], ...) -&gt; TResp</code></li>
+<li><code>def _stream_stream(..., requests: Iterable[BaseModel], ...) -&gt; Iterator[TResp]</code></li>
+</ul>
+</li>
+</ul>
+<hr />
+<h3 id="52-module-2-fast_grpcclient_genpy-new-self-contained-code-generator">5.2 Module 2: <code>fast_grpc/client_gen.py</code> (New Self-Contained Code Generator)</h3>
+<h4 id="public-interface">Public Interface</h4>
+<pre><code class="language-python">class ClientGenerator:
+    def __init__(
+        self,
+        file_descriptor: FileDescriptor,
+        *,
+        file_descriptor_set: descriptor_pb2.FileDescriptorSet | None = None,
+    ) -&gt; None: ...
+
+    @classmethod
+    def from_file_descriptor(
+        cls,
+        file_descriptor: FileDescriptor,
+        *,
+        file_descriptor_set: descriptor_pb2.FileDescriptorSet | None = None,
+    ) -&gt; &quot;ClientGenerator&quot;: ...
+
+    @classmethod
+    def from_file_schema(cls, file_schema: FileSchema) -&gt; &quot;ClientGenerator&quot;: ...
+
+    @classmethod
+    def from_proto(
+        cls,
+        proto_path: str | Path,
+        *,
+        proto_paths: Sequence[str | Path] = (),
+    ) -&gt; &quot;ClientGenerator&quot;: ...
+
+    def render(self, *, is_async: bool = True) -&gt; str: ...
+</code></pre>
+<h4 id="input-compilation-paths">Input Compilation Paths</h4>
+<ol>
+<li><strong><code>from_file_descriptor</code></strong>: Recursively collects <code>file_descriptor</code> and all transitive <code>file_descriptor.dependencies</code> (topologically ordered, deduplicated) into a <code>FileDescriptorSet</code> via <code>CopyToProto</code>.</li>
+<li><strong><code>from_file_schema</code></strong>: Registers <code>file_schema</code> into a fresh isolated <code>DescriptorPool</code> via <code>register_file_schema(pool, file_schema)</code>, then delegates to <code>from_file_descriptor(fd)</code> — <strong>zero <code>protoc</code>, zero <code>grpcio-tools</code></strong>!</li>
+<li><strong><code>from_proto</code></strong>:</li>
+<li>Verifies <code>importlib.util.find_spec("grpc_tools") is not None</code> (else raises <code>ImportError</code> mentioning <code>pip install 'python-fast-grpc[tools]'</code>).</li>
+<li>Runs <code>python -m grpc_tools.protoc</code> with ordered deduplicated <code>-I</code> paths (<code>proto_paths</code>, <code>proto.parent</code>, <code>"."</code> if relative), <code>--include_imports</code>, and <code>--descriptor_set_out=&lt;tmp_file&gt;</code> inside a <code>TemporaryDirectory</code>.</li>
+<li>Loads the resulting <code>FileDescriptorSet</code> into an isolated <code>DescriptorPool</code>, locates the target <code>FileDescriptor</code> (matching the compiled proto's relative path / filename), and delegates to <code>from_file_descriptor(fd, file_descriptor_set=fds)</code>.</li>
+</ol>
+<h4 id="code-generation-rules-pinned-precisely">Code Generation Rules (Pinned Precisely)</h4>
+<ol>
+<li><strong>Embedded Descriptor Set</strong>:</li>
+<li>Encodes <code>fds.SerializeToString()</code> with <code>base64.b64encode(zlib.compress(..., level=9)).decode("ascii")</code>, wrapped neatly across 76-char string literal lines.</li>
+<li>Module top initializes:
+     <code>python
+     _DESCRIPTOR_POOL = load_descriptor_pool(_ENCODED_DESCRIPTOR_SET)</code>
+     and a tiny helper <code>_get_message_class(full_name: str) -&gt; type[Message]</code> using <code>GetMessageClass(_DESCRIPTOR_POOL.FindMessageTypeByName(full_name))</code>.</li>
+<li>For every RPC input/output message descriptor, binds a module-level constant <code>_MSG_&lt;ClassName&gt; = _get_message_class("&lt;exact.proto.FullName&gt;")</code> (eliminating ALL <code>pb2.Outer_Inner</code> bugs!).</li>
+<li><strong>Class Naming &amp; Topological Ordering</strong>:</li>
+<li><code>_gen_class_name(desc.full_name, proto_package)</code>: strips <code>f"{proto_package}."</code> if present (and <code>proto_package</code> is non-empty), joins remaining <code>.</code>-separated segments with <code>_</code>. If two distinct descriptors collide on the same generated Python class name, disambiguates by keeping full package prefix or numeric suffix.</li>
+<li>Walks all services' RPC <code>input_type</code> and <code>output_type</code> recursively (avoiding cycles via <code>_visiting</code> / <code>_visited</code> sets, skipping map-entry synthetic messages and <code>google.protobuf.Timestamp</code> well-known type), emitting enums first, then messages, then <code>Model.model_rebuild()</code> for every generated message, then client classes.</li>
+<li><strong>Enum Codegen Fixes</strong>:</li>
+<li>Uses <strong><code>value.number</code></strong> (NOT <code>value.index</code>!).</li>
+<li>Safe prefix stripping: <code>prefix = f"{camel_to_snake(enum_class_name).upper()}_"</code>. For each <code>EnumValueDescriptor</code>:<ul>
+<li>Candidate <code>stripped = val.name.removeprefix(prefix)</code> if <code>val.name.startswith(prefix)</code> else <code>val.name</code>.</li>
+<li>Accept <code>stripped</code> ONLY if <code>stripped</code> is non-empty, matches <code>^[A-Za-z_][A-Za-z0-9_]*$</code>, is NOT a Python keyword (<code>keyword.iskeyword</code>), AND does not collide with another member name in the same enum; otherwise keep <code>val.name</code> (appending <code>_</code> if <code>keyword.iskeyword(val.name)</code>).</li>
+</ul>
+</li>
+<li><strong>Pydantic Model Field Codegen</strong>:</li>
+<li>Emits <code>from __future__ import annotations</code> at line 1.</li>
+<li>Well-known <code>google.protobuf.Timestamp</code> → <code>datetime</code> (imports <code>from datetime import datetime</code> when used).</li>
+<li>Map fields (<code>map_entry</code>) → <code>dict[K, V] = Field(default_factory=dict)</code>.</li>
+<li>Repeated fields → <code>list[T] = Field(default_factory=list)</code>.</li>
+<li>Real <code>oneof</code> groups (<code>not (len(o.fields) == 1 and o.fields[0].proto3_optional)</code>):<ul>
+<li>Compute the Python type annotation for each branch in the <code>oneof</code>.</li>
+<li><strong>If all branches map to distinct protobuf wire/Python types</strong> (e.g., <code>TextMsg | ImageMsg</code>, <code>int | str</code>, <code>bool | Color | int</code>): emit ONE field <code>&lt;oneof.name&gt;: &lt;T1&gt; | &lt;T2&gt; | None = None</code>.</li>
+<li><strong>If two or more branches share the same Python/protobuf type</strong> (e.g., <code>oneof id { string email = 1; string username = 2; }</code>): fall back to emitting each branch as its own flat optional field (<code>email: str | None = None</code>, <code>username: str | None = None</code>) — which Stage 2's <code>codec.py</code> natively encodes &amp; decodes unambiguously!</li>
+</ul>
+</li>
+<li><code>proto3_optional</code> fields OR <code>TYPE_MESSAGE</code> fields → <code>&lt;T&gt; | None = None</code>.</li>
+<li>Plain proto3 scalar fields → <code>&lt;T&gt; = &lt;proto3_default&gt;</code> (<code>str = ""</code>, <code>int = 0</code>, <code>float = 0.0</code>, <code>bool = False</code>, <code>bytes = b""</code>).</li>
+<li>Plain proto3 enum fields → <code>&lt;EnumCls&gt; = &lt;EnumCls&gt;.&lt;zero_member&gt;</code> (if a <code>0</code> member exists, else <code>&lt;EnumCls&gt;</code>).</li>
+<li>Empty messages emit <code>pass</code>.</li>
+<li>Emit <code>&lt;ModelName&gt;.model_rebuild()</code> after all model classes so recursive/mutually-recursive models validate cleanly.</li>
+<li><strong>Client Class Codegen (Async &amp; Sync)</strong>:</li>
+<li>Async (<code>is_async=True</code>): <code>class &lt;ServiceName&gt;Client(BaseAsyncClient):</code><ul>
+<li><code>UNARY_UNARY</code>: <code>async def &lt;Method&gt;(self, request: &lt;Req&gt;, *, timeout: float | None = None, metadata: Sequence[tuple[str, str | bytes]] | None = None) -&gt; &lt;Resp&gt;:</code></li>
+<li><code>UNARY_STREAM</code>: <code>async def &lt;Method&gt;(self, request: &lt;Req&gt;, *, timeout=None, metadata=None) -&gt; AsyncIterator[&lt;Resp&gt;]:</code> (<code>async for item in self._unary_stream(...): yield item</code>)</li>
+<li><code>STREAM_UNARY</code>: <code>async def &lt;Method&gt;(self, requests: AsyncIterable[&lt;Req&gt;] | Iterable[&lt;Req&gt;], *, timeout=None, metadata=None) -&gt; &lt;Resp&gt;:</code></li>
+<li><code>STREAM_STREAM</code>: <code>async def &lt;Method&gt;(self, requests: AsyncIterable[&lt;Req&gt;] | Iterable[&lt;Req&gt;], *, timeout=None, metadata=None) -&gt; AsyncIterator[&lt;Resp&gt;]:</code></li>
+</ul>
+</li>
+<li>Sync (<code>is_async=False</code>): <code>class &lt;ServiceName&gt;Client(BaseSyncClient):</code><ul>
+<li>Uses <code>def</code>, <code>Iterable[&lt;Req&gt;]</code>, <code>Iterator[&lt;Resp&gt;]</code>, and <code>yield from self._unary_stream(...)</code> / <code>self._stream_stream(...)</code>.</li>
+</ul>
+</li>
+<li>Emits ONLY the imports actually referenced in the generated file (clean <code>ruff check</code> + <code>mypy</code>).</li>
+</ol>
+<hr />
+<h3 id="53-integration-protopy-apppy-clipy-__init__py-pyprojecttoml">5.3 Integration: <code>proto.py</code>, <code>app.py</code>, <code>cli.py</code>, <code>__init__.py</code>, <code>pyproject.toml</code></h3>
+<ol>
+<li><strong><code>fast_grpc/proto.py</code></strong>:</li>
+<li>Delete <code>PROTO_TEMPLATE</code>, <code>PYTHON_TEMPLATE</code>, <code>ProtoDefine</code>, <code>ProtoStruct</code>, <code>ProtoService</code>, <code>ProtoMethod</code>, <code>ClientProtoField</code>, and <code>from jinja2 import Template</code>.</li>
+<li>Retain <code>render_proto_file</code>, <code>ProtoBuilder</code>, <code>generate_type_name</code>.</li>
+<li>Replace <code>ClientBuilder</code> with a clean compatibility wrapper around <code>ClientGenerator</code> (supporting <code>ClientBuilder(proto_path)</code> and <code>.render(is_async=...)</code> / <code>.get_proto()</code>? Specifically <code>ClientBuilder</code> aliases/subclasses <code>ClientGenerator</code> with <code>__init__(self, proto_path: str | Path, *, proto_paths=())</code> loading via <code>ClientGenerator.from_proto</code> AND preserving classmethods <code>from_proto</code>, <code>from_file_descriptor</code>, <code>from_file_schema</code>!).</li>
+<li>Update <code>proto_to_python_client(proto_path: str | Path, is_async: bool = False, *, proto_paths: Sequence[str | Path] = ()) -&gt; str</code> to delegate directly to <code>ClientGenerator.from_proto(proto_path, proto_paths=proto_paths).render(is_async=is_async)</code> (single compilation, zero stray <code>*_pb2.py</code> written to disk!).</li>
+<li><strong><code>fast_grpc/app.py</code></strong>:</li>
+<li><code>generate_client(self, *, is_async: bool = True, strict_field_numbers: bool | None = None) -&gt; dict[str, str]</code>: builds <code>FileSchema</code>s via <code>self.build_schemas(...)</code> and renders <code>{schema.name: ClientGenerator.from_file_schema(schema).render(is_async=is_async)}</code> (zero <code>protoc</code>!).</li>
+<li><code>export_client(self, output_dir: str | Path = ".", *, is_async: bool = True, strict_field_numbers: bool | None = None) -&gt; list[Path]</code>: writes <code>&lt;output_dir&gt;/&lt;rel_dir&gt;/&lt;stem&gt;_client.py</code> for each schema (with the same absolute-path guard as <code>export_proto</code>) and returns written paths.</li>
+<li><strong><code>fast_grpc/cli.py</code></strong>:</li>
+<li>Add <code>client</code> command group with <code>generate</code> subcommand:
+     <code>text
+     fast-grpc client generate &lt;target&gt; [-o/--out PATH] [--async | --sync] [--strict-numbers]
+     fast-grpc client generate --proto &lt;proto_file&gt; [-o/--out PATH] [--async | --sync] [-I/--proto-path DIR ...]</code></li>
+<li>Defaults to <code>--async</code> (<code>is_async=True</code>; mutually exclusive <code>--async</code> / <code>--sync</code>).</li>
+<li>Exact <code>-o/--out</code> contract (default <code>"."</code>):<ul>
+<li>When <code>--proto</code> is given: if <code>-o</code> ends with <code>.py</code>, write directly to that file; else write <code>&lt;out_dir&gt;/&lt;proto.stem&gt;_client.py</code>.</li>
+<li>When <code>&lt;target&gt;</code> (<code>module:attr</code>) is given: if <code>-o</code> ends with <code>.py</code>, allow when app has exactly 1 schema (write directly to that <code>.py</code> file), else raise <code>ValueError("App defines multiple proto files; pass a directory to -o")</code>; if <code>-o</code> does not end with <code>.py</code>, call <code>app.export_client(out, is_async=..., strict_field_numbers=...)</code>.</li>
+</ul>
+</li>
+<li>Reject providing BOTH <code>&lt;target&gt;</code> and <code>--proto</code>, or providing NEITHER (<code>ValueError</code> → exit code <code>1</code>).</li>
+<li><strong><code>fast_grpc/__init__.py</code> &amp; <code>pyproject.toml</code></strong>:</li>
+<li>Export <code>BaseAsyncClient</code>, <code>BaseSyncClient</code>, <code>ClientConfig</code>, <code>ClientGenerator</code> from <code>fast_grpc/__init__.py</code>.</li>
+<li>Remove <code>jinja2</code> from <code>pyproject.toml</code>.</li>
+</ol>
+<hr />
+<h2 id="6-testing-strategy">6. Testing Strategy</h2>
+<h3 id="61-unit-tests">6.1 Unit Tests</h3>
+<ul>
+<li><strong><code>tests/test_client.py</code></strong> (New):</li>
+<li><code>ClientConfig</code> validations (<code>timeout &lt;= 0</code>, mismatched mTLS key/cert, <code>credentials</code> + <code>ssl_*</code> conflict).</li>
+<li><code>BaseAsyncClient</code> / <code>BaseSyncClient</code>: conflict validation (<code>config</code> + kwargs, external <code>channel</code> + channel options), lazy channel creation (instantiable outside event loop!), single-channel reuse across multiple RPC calls, external channel NOT closed on <code>close()</code> / <code>__aexit__</code>, owned channel closed idempotently, default + per-call metadata merging, per-call timeout override, sync <code>grpc.intercept_channel</code> wrapping.</li>
+<li><code>load_descriptor_pool</code> round-trip isolation.</li>
+<li><strong><code>tests/test_client_gen.py</code></strong> (New):</li>
+<li>Enum non-sequential wire values (<code>OK=0, NOT_FOUND=404</code> → <code>404</code>, NOT <code>1</code>!), empty-strip / leading-digit (<code>STATUS_404</code>) / Python keyword (<code>STATUS_FROM</code>) / collision safe naming.</li>
+<li>Nested messages (<code>Outer.Inner.Deep</code>) exact full-name lookup without <code>pb2.Outer_Inner</code>.</li>
+<li><code>google.protobuf.Timestamp</code> → <code>datetime</code>, <code>proto3_optional</code> → <code>T | None = None</code>, <code>repeated</code>/<code>map</code> default factories, distinct-type <code>oneof</code> → <code>Union</code>, duplicate-type <code>oneof</code> → flat optional fields, recursive models → <code>from __future__ import annotations</code> + <code>model_rebuild()</code>.</li>
+<li>Generated code compiles cleanly with <code>compile(..., "&lt;gen&gt;", "exec")</code> and has zero unused imports (<code>ruff</code> / AST check).</li>
+<li><code>from_file_schema</code> works with zero <code>protoc</code> invocation (even with <code>subprocess.run</code> patched to fail!).</li>
+<li><code>from_proto</code> works with third-party imports (<code>google/protobuf/timestamp.proto</code>, sibling <code>common.proto</code>) and raises <code>ImportError</code> when <code>grpc_tools</code> is missing.</li>
+<li><strong><code>tests/test_cli.py</code>, <code>tests/test_app.py</code>, <code>tests/test_proto.py</code></strong>:</li>
+<li><code>fast-grpc client generate</code> for both <code>&lt;app_target&gt;</code> (directory &amp; single <code>.py</code> output, multi-proto <code>.py</code> rejection, <code>--sync</code>/<code>--async</code>, <code>--strict-numbers</code>) and <code>--proto</code> (with <code>-I</code>).</li>
+<li><code>app.generate_client()</code> and <code>app.export_client()</code>.</li>
+<li>Verify <code>jinja2</code> is removed from <code>pyproject.toml</code> and <code>fast_grpc/</code>.</li>
+</ul>
+<h3 id="62-real-end-to-end-integration-tests-teststest_e2epy">6.2 Real End-to-End Integration Tests (<code>tests/test_e2e.py</code>)</h3>
+<ol>
+<li><strong>Generated Async Client ↔ Live <code>FastGRPC</code> Server (All 4 RPC Modes + Rich Types)</strong>:</li>
+<li>Define a real <code>FastGRPC</code> app with all 4 RPC modes, nested/recursive models, <code>Timestamp</code>, <code>bytes</code>, non-sequential <code>IntEnum</code> (<code>CODE_NOT_FOUND = 404</code>), <code>Optional</code>, <code>oneof</code>, <code>list</code>, <code>dict</code>, and auth middleware checking <code>authorization</code> metadata.</li>
+<li>Generate a standalone <code>client.py</code> via <code>app.export_client(tmp_path, is_async=True)</code> (zero <code>protoc</code>!) and dynamically import it from an isolated directory (with zero <code>.proto</code> or <code>*_pb2.py</code> files present!).</li>
+<li>Use <code>async with GeneratedClient(...) as client:</code> to verify:<ul>
+<li>All 4 RPC modes (<code>unary_unary</code>, <code>unary_stream</code>, <code>stream_unary</code> accepting both <code>list</code> and async generator, <code>stream_stream</code>);</li>
+<li>Single persistent channel reused across multiple RPCs;</li>
+<li>Default &amp; per-call <code>metadata</code> auth header passing;</li>
+<li>Per-call <code>timeout</code> triggering <code>DEADLINE_EXCEEDED</code>;</li>
+<li>Exact round-trip of <code>404</code> enum, <code>Timestamp</code>, raw <code>bytes</code>, <code>Optional</code> <code>None</code> vs falsy, <code>oneof</code>, and recursive tree!</li>
+</ul>
+</li>
+<li><strong>Generated Sync Client (<code>--sync</code>) ↔ Live <code>FastGRPC</code> Server (All 4 RPC Modes + TLS/mTLS)</strong>:</li>
+<li>Export sync client (<code>is_async=False</code>) from a hand-written <code>.proto</code> containing nested messages (<code>Outer.Inner</code>), non-sequential enum, and duplicate-type <code>oneof</code> (<code>string email</code> vs <code>string username</code>) via <code>proto_to_python_client(proto, is_async=False)</code>.</li>
+<li>Run sync client calls in a worker thread (<code>asyncio.to_thread</code>) against a live TLS/mTLS <code>FastGRPC</code> server using <code>with GeneratedSyncClient(...) as client:</code>, verifying all 4 RPC modes, TLS/mTLS handshake, nested message round-trip, and sync channel interceptor execution!</li>
+</ol>
+<hr />
+<h2 id="7-whats-left-to-the-builder">7. What's Left to the Builder</h2>
+<ul>
+<li>Exact formatting layout of the generated Python code (indentation, blank lines, docstrings) as long as it is deterministic, syntactically valid, and passes <code>ruff check</code> / <code>mypy</code>.</li>
+<li>Exact internal helper decomposition inside <code>client.py</code> and <code>client_gen.py</code>.</li>
+<li>Commit granularity across tasks.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": [], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
