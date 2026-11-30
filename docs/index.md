@@ -25,19 +25,18 @@ pip install "python-fast-grpc[tools]"
 ## Quick Start
 
 ```python
-from typing import Annotated
 from pydantic import BaseModel
-from fast_grpc import FastGRPC, ProtoField
+from fast_grpc import FastGRPC
 
 app = FastGRPC(name="Greeter", proto="greeter.proto")
 
 
 class HelloRequest(BaseModel):
-    name: Annotated[str, ProtoField(1)]
+    name: str
 
 
 class HelloReply(BaseModel):
-    message: Annotated[str, ProtoField(1)]
+    message: str
 
 
 @app.unary_unary(timeout=5.0)
@@ -59,6 +58,24 @@ from fast_grpc import ServiceContext
 async def unary_unary(request: HelloRequest, context: ServiceContext) -> HelloReply:
     print(context.metadata, context.peer())
     return HelloReply(message=f"Hello {request.name}")
+```
+
+## Schema Evolution (Optional `ProtoField`)
+
+Field numbers are auto-assigned (`1, 2, ...`) by default. For production schemas that evolve over time, pin explicit field numbers with `ProtoField(n)` and `__proto_reserved__` (optionally enforced via `FastGRPC(..., strict_field_numbers=True)`):
+
+```python
+from typing import Annotated
+from pydantic import BaseModel
+from fast_grpc import ProtoField, Timestamp
+
+
+class User(BaseModel):
+    __proto_reserved__ = (2, "legacy_nick")
+
+    id: Annotated[str, ProtoField(1)]
+    email: Annotated[str | None, ProtoField(3)] = None
+    created_at: Annotated[Timestamp, ProtoField(4)]
 ```
 
 ## Streaming Methods

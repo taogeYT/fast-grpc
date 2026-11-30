@@ -7,21 +7,19 @@ Generate a standalone async client:
     poetry run fast-grpc client generate examples.greeter:app -o greeter_client.py
 """
 
-from typing import Annotated
-
 from pydantic import BaseModel
 
-from fast_grpc import FastGRPC, ProtoField
+from fast_grpc import FastGRPC
 
-app = FastGRPC(name="Greeter", proto="greeter.proto", strict_field_numbers=True)
+app = FastGRPC(name="Greeter", proto="greeter.proto")
 
 
 class HelloRequest(BaseModel):
-    name: Annotated[str, ProtoField(1)]
+    name: str
 
 
 class HelloReply(BaseModel):
-    message: Annotated[str, ProtoField(1)]
+    message: str
 
 
 @app.unary_unary(timeout=5.0)

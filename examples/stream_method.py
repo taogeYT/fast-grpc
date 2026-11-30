@@ -7,21 +7,21 @@ Run matching standalone client (in another terminal):
     poetry run python examples/stream_method_client.py
 """
 
-from typing import Annotated, AsyncIterator
+from typing import AsyncIterator
 
 from pydantic import BaseModel
 
-from fast_grpc import FastGRPC, ProtoField
+from fast_grpc import FastGRPC
 
-app = FastGRPC(name="FastGRPC", proto="fast_grpc.proto", strict_field_numbers=True)
+app = FastGRPC(name="FastGRPC", proto="fast_grpc.proto")
 
 
 class HelloRequest(BaseModel):
-    name: Annotated[str, ProtoField(1)]
+    name: str
 
 
 class HelloReply(BaseModel):
-    message: Annotated[str, ProtoField(1)]
+    message: str
 
 
 @app.unary_unary(timeout=5.0)
