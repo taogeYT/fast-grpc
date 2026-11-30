@@ -1,103 +1,84 @@
 # Overview
-FastGRPC is a high-performance gRPC framework designed to simplify the development of gRPC services
+
+FastGRPC is a production-grade async gRPC framework for Python 3.10+ designed with a FastAPI-like developer experience.
 
 ## Features
-- Fast to code: FastAPI-like API design
-- Pure async: Built with async/await only
-- Pydantic integration: Request/Response validation
-- Auto Proto: Automatic .proto file generation
-- Type hints: Full Python type annotations support
+
+- **Fast to code**: FastAPI-like decorators, `Service` routers, `lifespan` hooks, and `GRPCError` exceptions.
+- **Pure async runtime**: Built on `grpc.aio` with real cancellable `asyncio.wait_for` server + client deadline enforcement.
+- **Zero-disk in-memory descriptors**: Compiles Pydantic v2 models into isolated `DescriptorPool`s at runtime — no `protoc` subprocess or `.proto` files required in production containers.
+- **Schema evolution**: Explicit `ProtoField(n)` numbering, `__proto_reserved__`, `strict_field_numbers`, `Optional` (`proto3 optional`), `Union` (`oneof`), `Timestamp`, and recursive models.
+- **Production observability**: Unified middleware across all 4 RPC modes, native `grpc.aio.ServerInterceptor` support, async `grpc.health.v1.Health` with graceful drain, stdlib `logging`, and redacting `AccessLogMiddleware`.
+- **Standalone client generation**: Generate single-file async or sync Python clients with HTTP/2 channel reuse via `fast-grpc client generate` or `app.export_client()`.
 
 ## Installation
-Requires Python 3.9+
+
+Requires Python 3.10+
+
 ```shell
 pip install python-fast-grpc
+
+# Optional: protoc compilation & --proto client generation
+pip install "python-fast-grpc[tools]"
 ```
 
 ## Quick Start
-Create a simple gRPC service:
 
 ```python
 from pydantic import BaseModel
 from fast_grpc import FastGRPC
 
-# create a FastGRPC app
-# name: defines the default service name in proto file
-# proto: defines the default proto file path
-# auto_gen_proto: if True, will automatically generate proto file from your code
-#                if False, you need to provide your own proto file
-app = FastGRPC(
-    name="Greeter",  # default service name
-    proto="greeter.proto",   # default proto file path
-    auto_gen_proto=True      # auto generate proto file
-)
+app = FastGRPC(name="Greeter", proto="greeter.proto")
+
 
 class HelloRequest(BaseModel):
     name: str
 
+
 class HelloReply(BaseModel):
     message: str
 
-@app.unary_unary()
+
+@app.unary_unary(timeout=5.0)
 async def say_hello(request: HelloRequest) -> HelloReply:
     return HelloReply(message=f"Greeter SayHello {request.name}")
 
-if __name__ == '__main__':
-    app.run()
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=50051, health_check=True, graceful_timeout=30.0)
 ```
 
-Test with a client:
-```python
-import grpc
-import greeter_pb2 as pb2
-import greeter_pb2_grpc as pb2_grpc
+Use `ServiceContext`:
 
-channel = grpc.insecure_channel("127.0.0.1:50051")
-stub = pb2_grpc.GreeterStub(channel)
-response = stub.SayHello(pb2.HelloRequest(name="FastGRPC"))
-print("Greeter client received: ", response)
-```
-Use Context:
 ```python
 from fast_grpc import ServiceContext
+
+
 @app.unary_unary()
 async def unary_unary(request: HelloRequest, context: ServiceContext) -> HelloReply:
-    print(context.metadata)
+    print(context.metadata, context.peer())
     return HelloReply(message=f"Hello {request.name}")
 ```
 
-## Service Definition
-FastGRPC supports define your gRPC methods in a single Service:
+## Schema Evolution (Optional `ProtoField`)
+
+Field numbers are auto-assigned (`1, 2, ...`) by default. For production schemas that evolve over time, pin explicit field numbers with `ProtoField(n)` and `__proto_reserved__` (optionally enforced via `FastGRPC(..., strict_field_numbers=True)`):
 
 ```python
+from typing import Annotated
 from pydantic import BaseModel
-from fast_grpc import FastGRPC, Service
+from fast_grpc import ProtoField, Timestamp
 
-app = FastGRPC()
 
-class HelloRequest(BaseModel):
-    name: str
+class User(BaseModel):
+    __proto_reserved__ = (2, "legacy_nick")
 
-class HelloReply(BaseModel):
-    message: str
-
-# Create a service with specific name and proto file
-srv = Service(
-    name="Greeter",        # service name in proto file
-    proto="greeter.proto"  # proto file path for this service
-)
-
-@srv.unary_unary()
-async def say_hello(request: HelloRequest) -> HelloReply:
-    return HelloReply(message=f"Hello {request.name}")
-
-if __name__ == '__main__':
-    app.add_service(srv)  # add service to app
-    app.run()
+    id: Annotated[str, ProtoField(1)]
+    email: Annotated[str | None, ProtoField(3)] = None
+    created_at: Annotated[Timestamp, ProtoField(4)]
 ```
 
 ## Streaming Methods
-FastGRPC supports grpc streaming methods:
 
 ### Unary-Unary
 ```python
@@ -108,12 +89,13 @@ async def unary_unary(request: HelloRequest) -> HelloReply:
 
 ### Stream-Unary
 ```python
+from typing import AsyncIterator
+
+
 @app.stream_unary()
 async def stream_unary(request: AsyncIterator[HelloRequest]) -> HelloReply:
-    response = HelloReply(message="SayHello:")
-    async for message in request:
-        response.message += f" {message.name}"
-    return response
+    names = [message.name async for message in request]
+    return HelloReply(message="SayHello: " + " ".join(names))
 ```
 
 ### Unary-Stream
@@ -133,48 +115,59 @@ async def stream_stream(
     async for message in request:
         yield HelloReply(message=f"SayHello: {message.name}")
 ```
-## Use Middleware
-```python
-@app.middleware()
-async def middleware(call_next, request, context):
-    print("before request")
-    response = await call_next(request, context)
-    print("after request")
-    return response
 
-@app.middleware(is_server_streaming=True)
-async def middleware(call_next, request, context):
-    print("before streaming request")
-    async for response in call_next(request, context):
-        yield response
-    print("after streaming request")
-```
-## Service
-Use Service for modular design, similar to FastAPI's router.
+## Unified Middleware & Exception Handlers
+
+One middleware covers all 4 RPC modes (both unary and streaming), and can be attached at either `FastGRPC` app scope or `Service` scope:
+
 ```python
-from fast_grpc import Service
-srv = Service(name="Greeter")
+import grpc
+from fast_grpc import GRPCError, ServiceContext
+
+
+@app.middleware()
+async def auth_middleware(call_next, request, context: ServiceContext):
+    if "authorization" not in context.metadata:
+        raise GRPCError(grpc.StatusCode.UNAUTHENTICATED, "missing token")
+    return await call_next(request, context)
+```
+
+## `Service` & `Pb2Service`
+
+```python
+from fast_grpc import Pb2Service, Service
+
+srv = Service(name="Greeter", proto="greeter.proto", timeout=10.0)
+
 
 @srv.unary_unary()
 async def say_again(request: HelloRequest) -> HelloReply:
-    return HelloReply(message=f"Greeter SayHello {request.name}")
-```
-## Pb2Service
-Use Pb2Service if you're working with generated *_pb2.py and *_pb2_grpc.py files.
-```python
+    return HelloReply(message=f"Greeter SayAgain {request.name}")
+
+
+# Or use precompiled *_pb2.py / *_pb2_grpc.py modules:
 import greeter_pb2
 import greeter_pb2_grpc
-srv = Pb2Service("Greeter", pb2_module=greeter_pb2, pb2_grpc_module=greeter_pb2_grpc)
 
-@srv.unary_unary()
-async def say_again(request: HelloRequest) -> HelloReply:
-    return HelloReply(message=f"Greeter SayHello {request.name}")
+pb2_srv = Pb2Service("Greeter", pb2_module=greeter_pb2, pb2_grpc_module=greeter_pb2_grpc)
 ```
-## Generate Clients Using Pydantic
-Automatically generate a Pydantic-based gRPC client from .proto files:
+
+## Generate Standalone Python Clients & Export Protos
+
+```shell
+# Export standalone async client directly from your app (zero protoc needed)
+fast-grpc client generate myapp:app -o ./greeter_client.py
+
+# Export .proto schema files (enforce explicit ProtoField numbers in CI)
+fast-grpc proto export myapp:app -o ./protos --strict-numbers
+
+# Compile *_pb2.py / *_pb2_grpc.py stubs (requires python-fast-grpc[tools])
+fast-grpc proto compile myapp:app -o ./protos --python-out ./gen --mypy
+```
+
+Or from Python:
+
 ```python
-from fast_grpc.proto import proto_to_python_client
-proto_to_python_client("fast_grpc.proto")
+app.export_client("./sdk", is_async=True)
+app.export_proto("./protos")
 ```
-
-These examples demonstrate how to implement different types of gRPC streaming methods using FastGRPC. Each method is fully asynchronous, leveraging Python's `async` and `await` syntax for efficient I/O operations.

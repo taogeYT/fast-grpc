@@ -1,9 +1,7 @@
 # -*- coding: utf-8 -*-
-import asyncio
-import contextvars
-import functools
 import importlib.util
 import inspect
+import logging
 import os
 import re
 import subprocess
@@ -16,18 +14,27 @@ from typing import (
     AsyncIterator,
     Callable,
     Dict,
-    ForwardRef,
     Optional,
     Sequence,
     get_args,
     get_origin,
+    get_type_hints,
 )
 
-from logzero import logger
-from pydantic._internal._typing_extra import eval_type_lenient
-
-from google.protobuf.json_format import Parse, ParseDict
+from google.protobuf.json_format import Parse
 from google.protobuf.text_format import MessageToString
+
+from fast_grpc.codec import (
+    dict_to_message as dict_to_message,
+)
+from fast_grpc.codec import (
+    message_to_pydantic as message_to_pydantic,
+)
+from fast_grpc.codec import (
+    pydantic_to_message as pydantic_to_message,
+)
+
+logger = logging.getLogger("fast_grpc.utils")
 
 
 def import_string(dotted_path):
@@ -93,21 +100,21 @@ def snake_to_camel(name):
     return camel_name
 
 
-def await_sync_function(func):
-    @functools.wraps(func)
-    async def wrapper(*args, **kwargs):
-        loop = asyncio.get_event_loop()
-        context = contextvars.copy_context()
-        args = (functools.partial(func, *args, **kwargs),)
-        return await loop.run_in_executor(None, context.run, args)
-
-    return wrapper
-
-
-def load_model_from_file_location(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
+def load_model_from_file_location(name: str, path: Path) -> Any:
+    resolved = str(path.resolve())
+    existing = sys.modules.get(name)
+    if existing is not None and getattr(existing, "__file__", None) == resolved:
+        return existing
+    spec = importlib.util.spec_from_file_location(name, resolved)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not load module '{name}' from '{path}'")
     proto_module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(proto_module)
+    sys.modules[name] = proto_module
+    try:
+        spec.loader.exec_module(proto_module)
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
     return proto_module
 
 
@@ -132,9 +139,9 @@ def import_proto_file(proto_path: Path):
         raise FileNotFoundError(f"生成的 pb2 文件 {pb2_grpc_file_path} 不存在。")
 
     # 动态加载模块
-    _pb2 = load_model_from_file_location(f"{base_name}_pb2.py", pb2_file_path)
+    _pb2 = load_model_from_file_location(f"{base_name}_pb2", pb2_file_path)
     _pb2_grpc = load_model_from_file_location(
-        f"{base_name}_pb2_grpc.py", pb2_grpc_file_path
+        f"{base_name}_pb2_grpc", pb2_grpc_file_path
     )
 
     return _pb2, _pb2_grpc
@@ -144,83 +151,105 @@ def json_to_message(data, message_cls):
     return Parse(data, message_cls(), ignore_unknown_fields=True)
 
 
-def dict_to_message(data, message_cls):
-    return ParseDict(data, message_cls(), ignore_unknown_fields=True)
-
-
 def message_to_str(message_or_iterator) -> str:
     if isinstance(message_or_iterator, AsyncIterator):
         return "<StreamingMessage(...)>"
     return MessageToString(message_or_iterator, as_one_line=True, force_colon=True)
 
 
-def message_to_pydantic(message, pydantic_model):
-    """Convert protobuf message to pydantic model"""
-    return pydantic_model.model_validate(message, from_attributes=True)
-
-
-def pydantic_to_message(schema, message_cls):
-    """Convert pydantic model to protobuf message via dict (avoids JSON precision loss)"""
-    return ParseDict(schema.model_dump(), message_cls(), ignore_unknown_fields=True)
-
-
-def get_param_annotation_model(annotation, is_streaming=False):
+def get_param_annotation_model(annotation: Any, is_streaming: bool = False) -> Any:
     if annotation is inspect.Signature.empty:
         return None
     if not is_streaming:
         return annotation
     origin_type = get_origin(annotation)
-    args = get_args(annotation)
-    if not issubclass(origin_type, AsyncIterable):
+    if (
+        origin_type is None
+        or not isinstance(origin_type, type)
+        or not issubclass(origin_type, AsyncIterable)
+    ):
         return None
+    args = get_args(annotation)
     return args[0] if args else None
 
 
 def get_typed_annotation(annotation: Any, _globals: Dict[str, Any]) -> Any:
     if isinstance(annotation, str):
-        annotation = ForwardRef(annotation)
-        annotation = eval_type_lenient(annotation, _globals, _globals)
+        try:
+            return eval(annotation, _globals, _globals)
+        except Exception:
+            return annotation
     return annotation
 
 
 def get_typed_signature(call: Callable[..., Any]) -> inspect.Signature:
     signature = inspect.signature(call)
     _globals = getattr(call, "__globals__", {})
+    try:
+        hints = get_type_hints(call, include_extras=True)
+    except (NameError, TypeError, AttributeError):
+        hints = None
+
     typed_params = [
         inspect.Parameter(
             name=param.name,
             kind=param.kind,
             default=param.default,
-            annotation=get_typed_annotation(param.annotation, _globals),
+            annotation=(
+                hints[param.name]
+                if hints is not None and param.name in hints
+                else get_typed_annotation(param.annotation, _globals)
+            ),
         )
         for param in signature.parameters.values()
     ]
-    typed_signature = inspect.Signature(
-        typed_params,
-        return_annotation=get_typed_annotation(signature.return_annotation, _globals),
+    return_annotation = (
+        hints["return"]
+        if hints is not None and "return" in hints
+        else get_typed_annotation(signature.return_annotation, _globals)
     )
-    return typed_signature
+    return inspect.Signature(typed_params, return_annotation=return_annotation)
 
 
 def protoc_compile(
     proto: Path,
-    python_out=".",
-    grpc_python_out=".",
-    proto_paths: Optional[Sequence[str]] = None,
+    python_out: str | Path = ".",
+    grpc_python_out: str | Path = ".",
+    proto_paths: Optional[Sequence[str | Path]] = None,
     generate_mypy: bool = False,
-):
-    """
-    python -m grpc_tools.protoc --python_out=. --grpc_python_out=. --mypy_out=. -I. demo.proto
-    """
+) -> None:
+    """Compile a .proto file or directory of .proto files using grpc_tools.protoc."""
+    if importlib.util.find_spec("grpc_tools") is None:
+        raise ImportError(
+            "Compiling proto files requires grpcio-tools. "
+            "Install it with: pip install 'python-fast-grpc[tools]'"
+        )
     if not proto.exists():
         raise FileNotFoundError(f"Proto file or directory '{proto}' not found")
+
     if proto.is_file():
-        proto_dir = proto.parent
+        proto_files = [str(proto)]
+        default_include = str(proto.parent)
     else:
-        proto_dir = proto
-    proto_files = [
-        str(f) for f in proto_dir.iterdir() if f.is_file() and f.name.endswith(".proto")
-    ]
+        proto_files = sorted(
+            str(f) for f in proto.iterdir() if f.is_file() and f.name.endswith(".proto")
+        )
+        default_include = str(proto)
+
+    if not proto_files:
+        return
+
+    Path(python_out).mkdir(parents=True, exist_ok=True)
+    Path(grpc_python_out).mkdir(parents=True, exist_ok=True)
+
+    raw_includes: list[str] = []
+    if proto_paths is not None:
+        raw_includes.extend(str(p) for p in proto_paths)
+    raw_includes.append(default_include)
+    if not proto.is_absolute():
+        raw_includes.append(".")
+    deduped_includes = list(dict.fromkeys(raw_includes))
+
     protoc_args = [
         sys.executable,
         "-m",
@@ -230,13 +259,20 @@ def protoc_compile(
     ]
     if generate_mypy:
         protoc_args.append(f"--mypy_out={python_out}")
-    protoc_args.append("-I.")
-    if proto_paths is not None:
-        protoc_args.extend([f"-I{p}" for p in proto_paths])
-    for file in proto_files:
-        protoc_args.append(file)
-    status_code = subprocess.call(protoc_args)
-    if status_code != 0:
-        logger.error(f"Command `{' '.join(protoc_args)}` [Err] {status_code=}")
-        raise RuntimeError("Protobuf compilation failed")
+    for inc in deduped_includes:
+        protoc_args.append(f"-I{inc}")
+    protoc_args.extend(proto_files)
+
+    result = subprocess.run(protoc_args, capture_output=True, text=True)
+    if result.returncode != 0:
+        stderr = result.stderr.strip()
+        logger.error(
+            f"Command `{' '.join(protoc_args)}` [Err] returncode={result.returncode}"
+            + (f" stderr={stderr}" if stderr else "")
+        )
+        raise RuntimeError(
+            f"Protobuf compilation failed: {stderr}"
+            if stderr
+            else "Protobuf compilation failed"
+        )
     logger.info(f"Compiled {proto} success")

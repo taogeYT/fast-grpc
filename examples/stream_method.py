@@ -1,10 +1,19 @@
+"""All four gRPC streaming modes (unary-unary, stream-unary, unary-stream, stream-stream).
+
+Run server:
+    poetry run python examples/stream_method.py
+
+Run matching standalone client (in another terminal):
+    poetry run python examples/stream_method_client.py
+"""
+
 from typing import AsyncIterator
 
 from pydantic import BaseModel
 
 from fast_grpc import FastGRPC
 
-app = FastGRPC()
+app = FastGRPC(name="FastGRPC", proto="fast_grpc.proto")
 
 
 class HelloRequest(BaseModel):
@@ -15,20 +24,18 @@ class HelloReply(BaseModel):
     message: str
 
 
-@app.unary_unary()
+@app.unary_unary(timeout=5.0)
 async def unary_unary(request: HelloRequest) -> HelloReply:
     return HelloReply(message=f"Hello {request.name}")
 
 
-@app.stream_unary()
+@app.stream_unary(timeout=10.0)
 async def stream_unary(request: AsyncIterator[HelloRequest]) -> HelloReply:
-    response = HelloReply(message="SayHello:")
-    async for message in request:
-        response.message += f" {message.name}"
-    return response
+    names = [message.name async for message in request]
+    return HelloReply(message="SayHello: " + " ".join(names))
 
 
-@app.unary_stream()
+@app.unary_stream(timeout=10.0)
 async def unary_stream(request: HelloRequest) -> AsyncIterator[HelloReply]:
     for i in range(3):
         yield HelloReply(message=f"SayHello: {request.name} {i}")
@@ -43,4 +50,4 @@ async def stream_stream(
 
 
 if __name__ == "__main__":
-    app.run()
+    app.run(host="127.0.0.1", port=50051, health_check=True)

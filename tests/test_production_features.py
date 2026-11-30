@@ -19,8 +19,6 @@ async def test_full_production_config():
         name="ProdService",
         proto="prod.proto",
         timeout=30.0,
-        auto_gen_proto=False,
-        compile_proto=False,
     )
 
     @app.unary_unary(timeout=5.0)
@@ -39,7 +37,11 @@ async def test_server_timeout_aborts_request():
     """Server-side timeout aborts request with DEADLINE_EXCEEDED."""
     from fast_grpc.service import UnaryUnaryMethod
 
+    called = False
+
     async def endpoint(request: RequestModel) -> ResponseModel:
+        nonlocal called
+        called = True
         return ResponseModel(reply="ok")
 
     method = UnaryUnaryMethod(
@@ -51,16 +53,19 @@ async def test_server_timeout_aborts_request():
 
     mock_context = Mock()
     mock_context.abort = AsyncMock()
-    mock_context.elapsed_time = 2000  # 2 seconds (exceeds 1s timeout)
+    mock_context.timeout = 1.0
+    mock_context.elapsed_seconds = 2.0
+    mock_context.elapsed_time = 2000
+    mock_context.time_remaining.return_value = None
+    mock_context.service_method = Mock()
+    mock_context.service_method.name = "TestMethod"
 
-    with patch.object(method, "serialize_response", return_value=Mock()):
-        with patch("fast_grpc.service.message_to_pydantic") as mock_convert:
-            with patch("fast_grpc.service.message_to_str", return_value=""):
-                mock_context.service_method = Mock()
-                mock_context.service_method.name = "TestMethod"
-                mock_convert.return_value = RequestModel(message="test")
-                await method(Mock(), mock_context)
+    with patch("fast_grpc.service.message_to_pydantic") as mock_convert:
+        mock_convert.return_value = RequestModel(message="test")
+        result = await method(Mock(), mock_context)
 
+    assert called is False
+    assert result is None
     mock_context.abort.assert_called_once_with(
         grpc.StatusCode.DEADLINE_EXCEEDED, "Server timeout: 1.0s"
     )

@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "python-fast-grpc"
-version = "0.3.4"
+version = "1.0.0"
 description = "Fast to Code gRPC in Python"
 authors = ["taogeYT <li_yatao@outlook.com>"]
 readme = "README.md"
@@ -8,18 +8,19 @@ packages = [{include = "fast_grpc"}]
 repository = "https://github.com/taogeYT/fast-grpc"
 
 [tool.poetry.dependencies]
-python = ">=3.9"
+python = ">=3.10"
 protobuf = ">=4.21.1"
-grpcio = ">=1.43.0"
-grpcio-tools = ">=1.43.0"
+grpcio = ">=1.60.0"
+grpcio-tools = {version = ">=1.60.0", optional = true}
 pydantic = ">=2.0,<3.0.0"
-logzero = ">=1.7.0,<2.0.0"
-jinja2 = ">=2.11.2"
-grpcio-reflection = ">=1.43.0"
-grpcio-health-checking = {version = ">=1.43.0", optional = true}
+grpcio-reflection = ">=1.60.0"
+grpcio-health-checking = ">=1.60.0"
 
 [tool.poetry.extras]
-health = ["grpcio-health-checking"]
+tools = ["grpcio-tools"]
+
+[tool.poetry.scripts]
+fast-grpc = "fast_grpc.cli:main"
 
 [tool.poetry.group.dev.dependencies]
 ruff = "0.2.0"
@@ -27,6 +28,7 @@ mypy = "^1.10.1"
 pytest = "^8.2.2"
 pytest-asyncio = "^0.23.7"
 pytest-mock = "^3.14.0"
+grpcio-tools = ">=1.60.0"
 ipython = "8.0"
 aiosqlite = "^0.20.0"
 mkdocs = "^1.6.0"
@@ -38,7 +40,7 @@ build-backend = "poetry.core.masonry.api"
 
 [tool.ruff]
 line-length = 88
-target-version = 'py39'
+target-version = 'py310'
 exclude = ["build", "dist"]
 
 [tool.ruff.lint]
@@ -46,7 +48,7 @@ select = ["E", "F", "W", "I"]
 ignore = ["E501"]
 
 [tool.mypy]
-python_version = "3.9"
+python_version = "3.10"
 plugins = ["pydantic.mypy"]
 ignore_missing_imports = true
 allow_redefinition = true
